@@ -4,10 +4,10 @@
 local M = {}
 
 M.DEFAULT_CONFIG = {
-    standardizeEMUs = true,          -- 动车组 (multipleUnitOnly 或 >=185 km/h 客运列车)
+    standardizeEMUs = false,         -- 动车组 (默认关闭，按需启用)
     standardizeCoaches = false,      -- 普速客车车厢 (默认关闭，按需启用)
     standardizeLocomotives = false,  -- 客运机车 (默认关闭，按需启用)
-    halveDoubleUnitLocos = true,     -- 双机重联/双节不载客机车单节车重、功率、牵引力折半 (×0.5)
+    halveDoubleUnitLocos = false,    -- 双机重联/双节不载客机车单节车重、功率、牵引力折半 (默认关闭，按需启用)
     coachWeightT = 48.0,             -- 普速客车单节标准车重 (t)
     coachMaxSpeedKmh = 210.0,        -- <= 此速度的无动力客车按普速客车处理
     logModifiedModels = false,

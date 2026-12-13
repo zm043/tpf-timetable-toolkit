@@ -36,10 +36,10 @@ struct LocoSpeedInterval {
 
 struct StandardizerConfig {
     QString modDirPath;
-    bool standardizeEMUs = true;
+    bool standardizeEMUs = false;
     bool standardizeCoaches = false;
     bool standardizeLocomotives = false;
-    bool halveDoubleUnitLocos = true;
+    bool halveDoubleUnitLocos = false;
     double coachWeightT = 48.0;
     QVector<EmuSpeedInterval> emuRanges;
     QVector<LocoSpeedInterval> locoRanges;

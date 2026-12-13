@@ -113,10 +113,10 @@ void clearLayoutWidgets(QLayout* layout) {
 
 StandardizerConfig StandardizerConfig::makeRecommendedDefaults() {
     StandardizerConfig cfg;
-    cfg.standardizeEMUs = true;
+    cfg.standardizeEMUs = false;
     cfg.standardizeCoaches = false;
     cfg.standardizeLocomotives = false;
-    cfg.halveDoubleUnitLocos = true;
+    cfg.halveDoubleUnitLocos = false;
     cfg.coachWeightT = 48.0;
     cfg.emuRanges = {
         recommendEmuForMidSpeed(0, 130),
@@ -214,10 +214,10 @@ StandardizerConfig StandardizerConfig::fromJson(const QJsonObject& obj) {
     StandardizerConfig cfg = makeRecommendedDefaults();
     if (obj.isEmpty()) return cfg;
     cfg.modDirPath = obj.value(QStringLiteral("modDirPath")).toString();
-    cfg.standardizeEMUs = obj.value(QStringLiteral("standardizeEMUs")).toBool(true);
+    cfg.standardizeEMUs = obj.value(QStringLiteral("standardizeEMUs")).toBool(false);
     cfg.standardizeCoaches = obj.value(QStringLiteral("standardizeCoaches")).toBool(false);
     cfg.standardizeLocomotives = obj.value(QStringLiteral("standardizeLocomotives")).toBool(false);
-    cfg.halveDoubleUnitLocos = obj.value(QStringLiteral("halveDoubleUnitLocos")).toBool(true);
+    cfg.halveDoubleUnitLocos = obj.value(QStringLiteral("halveDoubleUnitLocos")).toBool(false);
     cfg.coachWeightT = obj.value(QStringLiteral("coachWeightT")).toDouble(48.0);
 
     const QJsonArray emuArr = obj.value(QStringLiteral("emuRanges")).toArray();
