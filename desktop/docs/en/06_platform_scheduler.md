@@ -1,5 +1,7 @@
 # Auto Platform Assignment (Optional)
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 This **optional module** combines real switch topology from **Station Yard Layout**, **Global Corridors** from **Ruler & Profiling**, and your Excel timetables to solve conflict-free terminal and throat route assignments, complete with **120 FPS dynamic throat playback**, **Mainline Inspection**, and **Station Rules / Manual Locks**.
 
 > [!NOTE]

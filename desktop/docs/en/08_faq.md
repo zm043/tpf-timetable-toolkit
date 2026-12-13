@@ -1,5 +1,7 @@
 # Troubleshooting & FAQ
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 This toolkit follows a **zero silent fallback** policy: missing data, invalid formats, or routing conflicts are always reported explicitly. Below are the most common issues and fixes.
 
 ---

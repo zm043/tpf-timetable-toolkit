@@ -1,5 +1,7 @@
 # Door Animation Library
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 ## 1. Why Door Animation Duration Matters
 
 In *Transport Fever 2*, timetable dwell timing does not start the instant wheels stop, nor does a train depart the instant doors begin closing: after stopping, the train plays its door-open animation, waits for passengers or timetable departure time, and plays its door-close animation before accelerating.

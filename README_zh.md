@@ -2,6 +2,8 @@
 
 [English](./README.md) | [简体中文](./README_zh.md)
 
+> **开发预告**：《狂热运输 3（Transport Fever 3）》适配版本正在制作中。
+
 **狂热运输时刻表工具箱（TPF Timetable Toolkit）** 是一套面向《狂热运输 2（Transport Fever 2）》的时刻表建模与自动化工具链，由 **桌面端应用** 与 **游戏内配套 Mod** 组成，覆盖标尺测算、站场建模、站台自动分配以及时刻表批量导入导出全流程。
 
 ## 核心功能

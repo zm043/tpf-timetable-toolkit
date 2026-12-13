@@ -1,5 +1,7 @@
 # Timetable Import & Batch CSV Export
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 Use **Timetable Import** to validate Excel/CSV timetables and write arrival/departure times—and optionally new or updated lines and terminal assignments—into `.sav.lua`. Use **Batch CSV Export** when you need to export all sheets referenced in `*_list.xlsx` as UTF-8 CSV files.
 
 ---

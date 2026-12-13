@@ -1,5 +1,7 @@
 # In-Game Companion Mod Guide
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 The desktop application cannot read game memory directly. All **trajectory recording, station yard scanning, station/line ID export, and in-game line/terminal updates** are bridged through the **TPF Timetable Toolkit Companion** mod (folder `tpf2_timetable_toolkit_1`) via `.sav.lua`.
 
 ---

@@ -1,5 +1,7 @@
 # Station Yard Layout (Optional)
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 This module imports scanned in-game terminals, switches, and throat exits into your `.tpft` project, allowing you to **crop extraneous tracks, configure exit directions, and merge co-located passenger/cargo stations** for **Auto Platform Assignment**.
 
 > [!NOTE]

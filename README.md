@@ -2,6 +2,8 @@
 
 [English](./README.md) | [简体中文](./README_zh.md)
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 **TPF Timetable Toolkit** is an all-in-one desktop & in-game companion toolkit for **Transport Fever 2** timetable modeling, running-time profiling, automated platform assignment, and batch timetable import/export.
 
 ## Features

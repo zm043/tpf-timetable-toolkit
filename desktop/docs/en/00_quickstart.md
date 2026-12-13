@@ -1,5 +1,7 @@
 # Quick Start & Workflow Overview
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 **TPF Timetable Toolkit** is a timetable modeling and automation suite for *Transport Fever 2*. It consists of a **desktop application** and an **in-game companion mod**, covering three core stages:
 
 - **Ruler Profiling & Run-Time Estimation**: Record a non-stop benchmark train plus an all-stops train (or a single run if that speed ruler only uses one fixed stopping pattern) to estimate accurate point-to-point run times for any stop/pass-through combination.

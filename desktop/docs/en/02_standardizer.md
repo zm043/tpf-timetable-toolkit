@@ -1,5 +1,7 @@
 # Power Standardization (Mod)
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 ## 1. Purpose
 
 In *Transport Fever 2*, vehicle mods vary widely in power, tractive effort, and weight. Two passenger trains rated for the same top speed can accelerate at vastly different rates, making it difficult to share a single timetable speed ruler without accumulating tens of seconds or minutes of drift.

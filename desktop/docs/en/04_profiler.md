@@ -1,5 +1,7 @@
 # Ruler & Profiling & Global Corridors
 
+> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+
 This module is the **network and run-time modeling core**: it converts 5 Hz in-game benchmark recordings into physical track segments, multi-tier speed rulers, and global corridors, and exports accurate reference Excel timetables.
 
 ---
