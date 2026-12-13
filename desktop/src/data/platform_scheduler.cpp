@@ -2639,6 +2639,7 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
 
     auto appendGroupVisits = [&](LoadedScheduleLine& lineObj,
                                  const QString& groupLabel,
+                                 const QString& path, const QString& sheet,
                                  const QVector<RawStopRow>& rows) {
         if (rows.size() < 2) return;
         const bool isClosedLoop = (rows.front().st == rows.back().st && rows.size() >= 3);
@@ -2679,6 +2680,11 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
             TimetableTrainVisit v;
             v.trainName = groupLabel;
             v.lineName = lineObj.lineName;
+            v.sourceFile = QFileInfo(path).canonicalFilePath();
+            v.sourceSheet = sheet;
+            v.sourceRow = cur.sourceRow;
+            v.closingRow = isClosedLoop && i == 0 ? rows.back().sourceRow : 0;
+            v.stopPosition = i + 1;
             v.arrSec = arrSec;
             v.depSec = depSec;
             v.durSec = isZeroStop ? 0 : dur;
@@ -2807,7 +2813,7 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
                             ? baseLbl
                             : QStringLiteral("%1#%2").arg(baseLbl).arg(groupIdxInSheet);
                         validateGroupCol6(curGroup);
-                        appendGroupVisits(tmpLine, grpLbl, curGroup);
+                        appendGroupVisits(tmpLine, grpLbl, fullPath, targetSheet, curGroup);
                         curGroup.clear();
                     }
                     continue;
@@ -2829,7 +2835,7 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
                     ? baseLbl
                     : QStringLiteral("%1#%2").arg(baseLbl).arg(groupIdxInSheet);
                 validateGroupCol6(curGroup);
-                appendGroupVisits(tmpLine, grpLbl, curGroup);
+                appendGroupVisits(tmpLine, grpLbl, fullPath, targetSheet, curGroup);
             }
 
             if (groupIdxInSheet > 0) {

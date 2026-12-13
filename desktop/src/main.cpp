@@ -19,7 +19,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TPFTimetableToolkit"));
     app.setApplicationName(QStringLiteral("TPF Timetable Toolkit"));
-    app.setApplicationVersion(QStringLiteral("1.0"));
+    app.setApplicationVersion(QStringLiteral("1.0.1"));
     tpft::i18n::init();
     tpft::theme::applyAppTheme(app);
     app.setWindowIcon(tpft::theme::makeAppIcon());

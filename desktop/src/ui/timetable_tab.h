@@ -270,7 +270,9 @@ private:
     void showErrorDetailsDialog();
     void stopAutoPlay();
     void updatePlayPauseBtnUi();
-    QString computeGlobalScheduleFingerprint() const;
+    void writePlatformsToTimetables();
+    QString m_solvedFingerprint;
+    QString computeGlobalScheduleFingerprint(const QVector<LoadedScheduleLine>* fresh = nullptr) const;
     void persistGlobalScheduleCache();
     bool tryRestoreGlobalScheduleCache(const QJsonObject* preloadedRoot = nullptr);
     void ensureStationCachePlaybackData(StationScheduleCache& cache);

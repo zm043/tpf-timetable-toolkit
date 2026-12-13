@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(tpf_timetable_toolkit VERSION 1.0 LANGUAGES CXX)
+project(tpf_timetable_toolkit VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Network Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Network Widgets Xml)
 if(WIN32)
     find_package(Qt6 REQUIRED COMPONENTS OpenGLWidgets)
 endif()
@@ -35,6 +35,7 @@ set(PROJECT_SOURCES
     src/core/i18n.cpp
     src/data/platform_scheduler.h
     src/data/platform_scheduler.cpp
+    src/data/platform_writeback.cpp
     src/data/project_model.h
     src/data/project_model.cpp
     src/data/save_loader.h
@@ -108,7 +109,7 @@ qt_add_executable(tpf_timetable_toolkit
 )
 
 target_include_directories(tpf_timetable_toolkit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(tpf_timetable_toolkit PRIVATE Qt6::Network Qt6::Widgets QXlsx)
+target_link_libraries(tpf_timetable_toolkit PRIVATE Qt6::Network Qt6::Widgets Qt6::Xml QXlsx)
 if(WIN32)
     target_link_libraries(tpf_timetable_toolkit PRIVATE Qt6::OpenGLWidgets)
 endif()

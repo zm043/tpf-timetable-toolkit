@@ -76,6 +76,9 @@ struct TimetableTrainVisit {
     bool isPassThrough = false;  // True when arr == dep (0s non-stop pass-through)
     QString targetStationId;     // Optional source station ID restricting stopping tracks in a merged hub
 
+    QString sourceFile, sourceSheet;
+    int sourceRow = 0, closingRow = 0, stopPosition = 0;
+
     QString effectiveArrCorridor() const {
         return !arrCorridor.isEmpty() ? arrCorridor : corridor;
     }

@@ -1,4 +1,4 @@
-QT += core gui gui-private network widgets
+QT += core gui gui-private network widgets xml
 win32 {
     QT += openglwidgets
 }
@@ -57,6 +57,7 @@ SOURCES += \
     src/core/estimator.cpp \
     src/core/i18n.cpp \
     src/data/platform_scheduler.cpp \
+    src/data/platform_writeback.cpp \
     src/data/project_model.cpp \
     src/data/save_loader.cpp \
     src/data/save_sync_stamp.cpp \

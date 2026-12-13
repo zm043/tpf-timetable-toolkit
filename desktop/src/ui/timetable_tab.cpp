@@ -1809,6 +1809,11 @@ TimetableTab::TimetableTab(const ProjectConfig& config,
         "padding: 6px 14px; border-radius: 5px; }"
         "QPushButton:hover { background-color: #1D4ED8; }"));
     paramLay->addWidget(m_solveAllBtn);
+    auto* writeBack = new QPushButton(tpft::i18n::tr("回写站台到原时刻表", "Write Platforms to Timetables"), paramCard);
+    writeBack->setMinimumHeight(32);
+    writeBack->setToolTip(tpft::i18n::tr("排站台后请勿修改原表。备份后按原行号更新第 5 列，跳过通过站。", "Keep timetables unchanged after scheduling. Back up and update column E by original row, excluding pass-throughs."));
+    paramLay->addWidget(writeBack);
+    connect(writeBack, &QPushButton::clicked, this, &TimetableTab::writePlatformsToTimetables);
 
     m_ovSummaryLabel = new QLabel(
         tpft::i18n::tr(
@@ -4958,7 +4963,8 @@ void TimetableTab::refreshDetailAfterScheduleUpdate(int focusVisitIdx) {
     }
 }
 
-QString TimetableTab::computeGlobalScheduleFingerprint() const {
+QString TimetableTab::computeGlobalScheduleFingerprint(const QVector<LoadedScheduleLine>* fresh) const {
+    const auto& lines = fresh ? *fresh : m_loadedLines;
     QCryptographicHash h(QCryptographicHash::Sha256);
     auto addStr = [&h](const QString& s) {
         const QByteArray b = s.toUtf8();
@@ -4981,14 +4987,17 @@ QString TimetableTab::computeGlobalScheduleFingerprint() const {
             const auto* it = m_lineList->item(i);
             if (!it || it->checkState() != Qt::Checked) continue;
             const int idx = it->data(Qt::UserRole).toInt();
-            if (idx < 0 || idx >= m_loadedLines.size()) continue;
-            const auto& ln = m_loadedLines[idx];
+            if (idx < 0 || idx >= lines.size()) return {};
+            const auto& ln = lines[idx];
             addStr(QStringLiteral("L:%1").arg(ln.lineName));
             QStringList stKeys = ln.visitsByStation.keys();
             std::sort(stKeys.begin(), stKeys.end());
             for (const QString& sk : stKeys) {
                 addStr(QStringLiteral("S:%1").arg(sk));
                 for (const auto& v : ln.visitsByStation.value(sk)) {
+                    addStr(v.sourceFile);
+                    addStr(v.sourceSheet);
+                    addStr(QStringLiteral("%1:%2:%3").arg(v.sourceRow).arg(v.closingRow).arg(v.stopPosition));
                     addStr(QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9")
                                .arg(v.trainName)
                                .arg(v.arrSec)
@@ -5034,6 +5043,7 @@ QString TimetableTab::computeGlobalScheduleFingerprint() const {
 }
 
 void TimetableTab::persistGlobalScheduleCache() {
+    m_solvedFingerprint = computeGlobalScheduleFingerprint();
     if (m_config.projectFilePath.isEmpty() || m_stationResults.isEmpty()) return;
 
     QFile rf(m_config.projectFilePath);
@@ -5271,6 +5281,7 @@ bool TimetableTab::tryRestoreGlobalScheduleCache(const QJsonObject* preloadedCac
     }
 
     m_stationResults = std::move(restored);
+    m_solvedFingerprint = savedFp;
     updateOverviewMapColors();
 
     QString summary = tpft::i18n::tr(
