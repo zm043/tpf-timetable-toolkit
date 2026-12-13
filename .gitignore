@@ -1,0 +1,37 @@
+# Build artifacts
+build/
+desktop/build/
+desktop/release_out/
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.app
+*.dmg
+*.zip
+CMakeCache.txt
+CMakeFiles/
+Makefile
+*.qmake.stash
+
+# IDE & Editor
+.qtcreator/
+*.pro.user*
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# User project & save files
+*.tpft
+*.tpft_backups/
+*.sav
+*.sav.lua
