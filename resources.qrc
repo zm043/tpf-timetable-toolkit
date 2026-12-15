@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>CHANGELOG.md</file>
         <file>docs/00_quickstart.md</file>
         <file>docs/01_mod_setup.md</file>
         <file>docs/02_standardizer.md</file>

@@ -3,7 +3,7 @@
 
     [string]$BaseUrl = "https://dl.6352653.xyz",
 
-    [string]$Notes = "常规更新与问题修复",
+    [string]$Notes = "",
     [string]$BuildDir = "$PSScriptRoot\..\build",
     [string]$OutDir = "$PSScriptRoot\..\release_out",
     [string]$QtBinDir = "C:\Qt\6.11.1\msvc2022_64\bin"
@@ -23,6 +23,35 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     }
     if ([string]::IsNullOrWhiteSpace($Version)) {
         throw "未能自动读取版本号，请通过 -Version 显式指定（例如 -Version 0.1.0）。"
+    }
+}
+
+# Auto-extract release notes for $Version from CHANGELOG.md if -Notes not provided
+if ([string]::IsNullOrWhiteSpace($Notes)) {
+    $changelogFile = Join-Path $PSScriptRoot "..\CHANGELOG.md"
+    if (Test-Path $changelogFile) {
+        $lines = Get-Content -Path $changelogFile -Encoding UTF8
+        $escapedVer = [regex]::Escape($Version)
+        $startIdx = -1
+        $endIdx = $lines.Count
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $ln = $lines[$i].Trim()
+            if ($startIdx -lt 0) {
+                if ($ln -match "^##\s+v?$escapedVer(\s|\(|$)") {
+                    $startIdx = $i + 1
+                }
+            } elseif ($ln -match "^##\s+") {
+                $endIdx = $i
+                break
+            }
+        }
+        if ($startIdx -ge 0 -and $startIdx -lt $endIdx) {
+            $Notes = (($lines[$startIdx..($endIdx - 1)]) -join "`n").Trim()
+            Write-Host "Auto-extracted release notes for v$Version from CHANGELOG.md."
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Notes)) {
+        $Notes = "常规更新与问题修复 / General updates and bug fixes"
     }
 }
 
@@ -68,7 +97,7 @@ $manifest = [ordered]@{
     version     = $Version
     releaseDate = (Get-Date).ToString("yyyy-MM-dd")
     notes       = $Notes
-    page        = "$cleanBase/$zipName"
+    page        = ""
     windows     = [ordered]@{
         url    = "$cleanBase/$zipName"
         sha256 = $sha256

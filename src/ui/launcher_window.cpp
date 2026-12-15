@@ -28,6 +28,7 @@ LauncherWindow::LauncherWindow(QWidget* parent)
     resize(740, 560);
     setMinimumSize(640, 480);
     buildUi();
+    maybeShowPostUpdateChangelog(this);
 }
 
 void LauncherWindow::buildUi() {
