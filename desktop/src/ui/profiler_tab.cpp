@@ -1,4 +1,5 @@
 #include "ui/profiler_tab.h"
+#include "ui/station_manager.h"
 #include "core/i18n.h"
 
 #include <QAbstractScrollArea>
@@ -229,6 +230,8 @@ ProfilerTab::ProfilerTab(const ProjectConfig& config,
     normalToolsLayout->addWidget(fitBtn);
     normalToolsLayout->addWidget(reloadBtn);
     normalToolsLayout->addWidget(m_snapshotBtn);
+    auto* stationsBtn = new QPushButton(i18n::tr("车站管理","Stations"),m_normalToolsWidget);
+    normalToolsLayout->addWidget(stationsBtn);
     normalToolsLayout->addWidget(m_manageWaypointsBtn);
     normalToolsLayout->addWidget(thresholdBtn);
     normalToolsLayout->addSpacing(6);
@@ -583,6 +586,11 @@ ProfilerTab::ProfilerTab(const ProjectConfig& config,
     connect(m_mergeRulersBtn, &QPushButton::clicked, this, &ProfilerTab::onMergeRulersClicked);
     connect(m_statusModeCheck, &QCheckBox::toggled, this, &ProfilerTab::onStatusModeToggled);
 
+    auto manage = [this](const QString& id) {
+        if (manageStations(this,m_config.projectFilePath,m_model,m_mapCanvas,id)) refreshStationRelations();
+    };
+    connect(stationsBtn,&QPushButton::clicked,this,[manage]{manage({});});
+    connect(m_mapCanvas,&MapCanvas::manageStationRequested,this,manage);
     connect(m_mapCanvas, &MapCanvas::stationClicked, this, &ProfilerTab::onStationClicked);
     connect(m_mapCanvas, &MapCanvas::segmentClicked, this, &ProfilerTab::onSegmentClicked);
     connect(m_mapCanvas, &MapCanvas::emptyClicked, this, &ProfilerTab::onEmptyClicked);
@@ -666,6 +674,10 @@ void ProfilerTab::loadProjectAndRefresh(const QJsonObject* preloadedRoot) {
         if (needsCalibrationUpgrade && !m_config.saveFilePath.isEmpty()) {
             SaveMapData saveData = loadSaveMapData(m_config.saveFilePath);
             if (saveData.ok && !saveData.tracks.isEmpty()) {
+                auto rel = StationRelations::load(m_config.projectFilePath);
+                const auto yards = loadStationLayoutsFromProject(m_config.projectFilePath);
+                rel.discover(saveData.nodes, &yards);
+                rel.resolveVisits(saveData);
                 filterAndMergeSaveWaypoints(&saveData, QStringLiteral("#"), m_config.waypointMergeRadiusM);
     // Apply user's manually merged multi-anchor waypoints from m_model onto saveData so
     // preview, ImportReviewDialog, pruning, and staged.nodes all share the merged logical nodes.
@@ -728,6 +740,7 @@ void ProfilerTab::loadProjectAndRefresh(const QJsonObject* preloadedRoot) {
         }
         refreshRulerCombo();
         m_mapCanvas->setActiveRulerId(m_model.activeRulerId);
+        refreshStationRelations();
         m_mapCanvas->setModel(&m_model);
         refreshCorridorTabs();
         applyActiveCorridorHighlight();
@@ -739,6 +752,14 @@ void ProfilerTab::loadProjectAndRefresh(const QJsonObject* preloadedRoot) {
     m_errorLabel->setText(tpft::i18n::tr("尚未导入地图数据，请点击「重新读取存档」。",
                                         "No map data has been imported. Click \"Reload Save\"."));
     runSaveImport();
+}
+
+void ProfilerTab::refreshStationRelations() {
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    const auto yards = loadStationLayoutsFromProject(m_config.projectFilePath);
+    relations.discover(m_model.nodes, &yards);
+    m_mapCanvas->setRelations(relations);
+    m_mapCanvas->refreshVisuals();
 }
 
 void ProfilerTab::importOrRefreshSave() {
@@ -764,6 +785,10 @@ void ProfilerTab::runSaveImport() {
         QMessageBox::warning(this, tpft::i18n::tr("存档读取失败", "Failed to Read Save"), saveData.errorMessage);
         return;
     }
+    auto stationRelations = StationRelations::load(m_config.projectFilePath);
+    const auto yards = loadStationLayoutsFromProject(m_config.projectFilePath);
+    stationRelations.discover(saveData.nodes, &yards);
+    stationRelations.resolveVisits(saveData);
     filterAndMergeSaveWaypoints(&saveData, QStringLiteral("#"), m_config.waypointMergeRadiusM);
     // Apply user's manually merged multi-anchor waypoints from m_model onto saveData so
     // preview, ImportReviewDialog, pruning, and staged.nodes all share the merged logical nodes.
@@ -889,6 +914,16 @@ void ProfilerTab::runSaveImport() {
     if (!saveData.nodes.isEmpty()) {
         pruned = pruneObsoleteNodesAndSegments(staged, saveData.nodes);
         staged.nodes = saveData.nodes;
+        // Preserve relation evidence from a newer project when a legacy save
+        // still has nodes without construction/type metadata.
+        for (auto it = staged.nodes.begin(); it != staged.nodes.end(); ++it) {
+            const auto previous = m_model.nodes.constFind(it.key());
+            if (previous == m_model.nodes.cend()) continue;
+            if (it->constructionId.isEmpty()) it->constructionId = previous->constructionId;
+            if (it->railKind.isEmpty() || it->railKind == QStringLiteral("unknown")) {
+                it->railKind = previous->railKind;
+            }
+        }
         splitSummary = splitSegmentsByWaypoints(staged);
     }
     if (hasLegs) {
@@ -1098,6 +1133,7 @@ void ProfilerTab::refreshAfterImport() {
     m_mapCanvas->setHighlightedPassStations({});
     refreshRulerCombo();
     m_mapCanvas->setActiveRulerId(m_model.activeRulerId);
+    refreshStationRelations();
     m_mapCanvas->setModel(&m_model);
     refreshCorridorTabs();
     applyActiveCorridorHighlight();
@@ -2659,6 +2695,20 @@ void ProfilerTab::onStatusModeToggled(bool checked) {
 
 void ProfilerTab::onStationClicked(const QString& stationId) {
     if (m_deleteMode != MapDeleteMode::None) return;
+    if (!m_model.nodes.value(stationId).isWaypoint) {
+        bool connected = false;
+        for (const auto& seg : std::as_const(m_model.segments))
+            if (seg.fromNodeId == stationId || seg.toNodeId == stationId) {connected=true; break;}
+        if (!connected && (m_isExportMode || m_isBuildingCorridor)) {
+            QMessageBox::information(this,i18n::tr("暂无路段","No segments"),
+                i18n::tr("「%1」还没有已测路段，请先导入经过该站的轨迹。","Import a recording through %1 first.").arg(m_model.nodes.value(stationId).name));
+            return;
+        }
+        if (!m_isExportMode && !m_isBuildingCorridor) {
+            if (manageStations(this,m_config.projectFilePath,m_model,m_mapCanvas,stationId)) refreshStationRelations();
+            return;
+        }
+    }
     if (m_isExportMode) {
         handleExportStationPickOnMap(stationId);
         return;

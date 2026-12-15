@@ -252,10 +252,10 @@ void parseCsvPoints(const std::string& csvText, QVector<TrajectoryPoint>& outPoi
     std::string line;
     while (std::getline(iss, line)) {
         if (line.empty()) continue;
-        double vals[12] = {0.0};
+        double vals[14] = {0.0};
         int count = 0;
         const char* p = line.c_str();
-        while (*p != '\0' && count < 12) {
+        while (*p != '\0' && count < 14) {
             while (*p == ' ' || *p == '\t' || *p == '\r') ++p;
             if (*p == '\0') break;
             char* endp = nullptr;
@@ -279,6 +279,8 @@ void parseCsvPoints(const std::string& csvText, QVector<TrajectoryPoint>& outPoi
             pt.inStationGroupId = (count >= 10) ? static_cast<int>(vals[9]) : 0;
             pt.edgeEntityId = (count >= 11) ? static_cast<int>(vals[10]) : 0;
             pt.doorDirty = (count >= 12) ? (vals[11] > 0.5) : false;
+            if (count >= 13) pt.terminalGroup = static_cast<int>(vals[12]);
+            if (count >= 14) pt.trackGroup = static_cast<int>(vals[13]);
             outPoints.push_back(pt);
         }
     }
@@ -361,6 +363,11 @@ SaveMapData loadSaveMapData(const QString& savLuaPath) {
             extractLuaNumberField(entry, "y", node.y);
             extractLuaNumberField(entry, "z", node.z);
             extractLuaBoolField(entry, "isWaypoint", node.isWaypoint);
+            double construction = 0;
+            if (extractLuaNumberField(entry, "constructionId", construction) && construction > 0)
+                node.constructionId = QString::number(qRound64(construction));
+            std::string kind;
+            if (extractLuaStringField(entry, "railKind", kind)) node.railKind = QString::fromStdString(kind);
             res.nodes.insert(node.id, node);
         }
     }

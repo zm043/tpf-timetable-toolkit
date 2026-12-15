@@ -811,7 +811,18 @@ ImportMergeSummary mergeTracks(const SaveMapData& saveData, ProfilerModel& model
             }
             continue;
         }
-        working.nodes.insert(it.key(), it.value());
+        StationNode fresh = it.value();
+        // Older saves do not carry construction/type metadata. Keep metadata
+        // already learned by the project instead of silently downgrading a
+        // station to legacy status during a refresh.
+        if (working.nodes.contains(it.key())) {
+            const StationNode& previous = working.nodes.value(it.key());
+            if (fresh.constructionId.isEmpty()) fresh.constructionId = previous.constructionId;
+            if (fresh.railKind.isEmpty() || fresh.railKind == QStringLiteral("unknown")) {
+                fresh.railKind = previous.railKind;
+            }
+        }
+        working.nodes.insert(it.key(), std::move(fresh));
     }
 
     // Snap any station whose STATION_GROUP bbox center is > 30m off its actual rail tracks

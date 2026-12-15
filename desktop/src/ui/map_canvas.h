@@ -2,6 +2,7 @@
 #define TPF_TIMETABLE_TOOLKIT_MAP_CANVAS_H
 
 #include "data/project_model.h"
+#include "data/station_relations.h"
 
 #include <QColor>
 #include <QElapsedTimer>
@@ -30,6 +31,8 @@ class MapCanvas : public QGraphicsView {
 public:
     explicit MapCanvas(QWidget* parent = nullptr);
 
+    void setRelations(const StationRelations& relations, bool manager = true);
+    void locateStation(const QString& id);
     void setModel(const ProfilerModel* model);
     void refreshVisuals();
     void clearMap();
@@ -51,6 +54,7 @@ public:
     void setShowStationLabels(bool visible);
 
 signals:
+    void manageStationRequested(const QString& id);
     void stationClicked(const QString& stationId);
     void segmentClicked(const QString& segmentId);
     void segmentDeleteRequested(const QString& segmentId);
@@ -91,6 +95,11 @@ private:
 
     QGraphicsScene* m_scene = nullptr;
     const ProfilerModel* m_model = nullptr;
+    StationRelations m_relations;
+    bool m_manager = false;
+    bool m_hasGroups = false;
+    QSet<QString> m_connected;
+    QHash<QString, QStringList> m_members;
     bool m_hasFittedOnce = false;
 
     MapDisplayMode m_mode = MapDisplayMode::Speed;

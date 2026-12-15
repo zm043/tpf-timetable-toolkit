@@ -556,6 +556,7 @@ ProjectWindow::ProjectWindow(const ProjectConfig& config, int initialPageIndex, 
             this, &ProjectWindow::refreshSaveCacheBar);
     auto* stdTab = new StandardizerTab(m_config, preloadedPtr, pages);
     auto* stationLayoutTab = new StationLayoutTab(m_config, pages);
+    connect(stationLayoutTab,&StationLayoutTab::stationRelationsChanged,profilerTab,&ProfilerTab::refreshStationRelations);
     connect(stationLayoutTab, &StationLayoutTab::saveCacheStatusChanged,
             this, &ProjectWindow::refreshSaveCacheBar);
     auto* timetableTab = new TimetableTab(m_config, preloadedPtr, pages);

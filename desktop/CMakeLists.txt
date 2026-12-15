@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.16)
 
 project(tpf_timetable_toolkit VERSION 1.0.1 LANGUAGES CXX)
 
+option(TPFT_BUILD_TESTS "Build focused data-layer tests" OFF)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -42,7 +44,9 @@ set(PROJECT_SOURCES
     src/data/save_loader.cpp
     src/data/save_sync_stamp.h
     src/data/save_sync_stamp.cpp
+    src/data/station_relations.h
     src/data/station_layout.h
+    src/data/station_relations.cpp
     src/data/station_layout.cpp
     src/data/timetable_importer.h
     src/data/timetable_importer.cpp
@@ -66,7 +70,9 @@ set(PROJECT_SOURCES
     src/ui/import_review_dialog.cpp
     src/ui/launcher_window.h
     src/ui/launcher_window.cpp
+    src/ui/station_manager.h
     src/ui/map_canvas.h
+    src/ui/station_manager.cpp
     src/ui/map_canvas.cpp
     src/ui/new_project_dialog.h
     src/ui/new_project_dialog.cpp
@@ -144,4 +150,22 @@ if(MSVC)
     target_compile_options(tpft_updater PRIVATE /utf-8 /W4)
 else()
     target_compile_options(tpft_updater PRIVATE -Wall -Wextra)
+endif()
+
+if(TPFT_BUILD_TESTS)
+    enable_testing()
+    add_executable(station_relations_tests
+        tests/station_relations_test.cpp
+        src/core/i18n.cpp
+        src/data/station_layout.cpp
+        src/data/station_relations.cpp
+    )
+    target_include_directories(station_relations_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(station_relations_tests PRIVATE Qt6::Core)
+    if(MSVC)
+        target_compile_options(station_relations_tests PRIVATE /utf-8 /W4)
+    else()
+        target_compile_options(station_relations_tests PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME station_relations_tests COMMAND station_relations_tests)
 endif()

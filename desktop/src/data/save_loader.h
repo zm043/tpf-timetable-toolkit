@@ -41,6 +41,8 @@ struct StationNode {
     bool isWaypoint = false;
     QVector<WaypointAnchor> mergedAnchors;
 
+    QString constructionId; // Empty for legacy saves or multi-construction groups
+    QString railKind;       // passenger, cargo or unknown
     bool isMergedWaypoint() const { return isWaypoint && mergedAnchors.size() >= 2; }
 };
 
@@ -62,6 +64,8 @@ struct TrajectoryPoint {
     int lineId = 0;
     int inStationGroupId = 0;
     int edgeEntityId = 0;
+    int terminalGroup = 0; // Recording-time stop, independent of subsequent line edits
+    int trackGroup = 0;    // Unique terminal-edge evidence, if available
     bool doorDirty = false;  // true if boarding/alighting or Timetables manualDeparture occurred during this stop
 };
 

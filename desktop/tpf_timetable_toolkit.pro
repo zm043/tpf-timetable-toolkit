@@ -25,6 +25,7 @@ HEADERS += \
     src/data/project_model.h \
     src/data/save_loader.h \
     src/data/save_sync_stamp.h \
+    src/data/station_relations.h \
     src/data/station_layout.h \
     src/data/timetable_importer.h \
     src/data/topology_builder.h \
@@ -37,6 +38,7 @@ HEADERS += \
     src/ui/help_dialog.h \
     src/ui/import_review_dialog.h \
     src/ui/launcher_window.h \
+    src/ui/station_manager.h \
     src/ui/map_canvas.h \
     src/ui/new_project_dialog.h \
     src/ui/profiler_tab.h \
@@ -61,6 +63,7 @@ SOURCES += \
     src/data/project_model.cpp \
     src/data/save_loader.cpp \
     src/data/save_sync_stamp.cpp \
+    src/data/station_relations.cpp \
     src/data/station_layout.cpp \
     src/data/timetable_importer.cpp \
     src/data/topology_builder.cpp \
@@ -73,6 +76,7 @@ SOURCES += \
     src/ui/help_dialog.cpp \
     src/ui/import_review_dialog.cpp \
     src/ui/launcher_window.cpp \
+    src/ui/station_manager.cpp \
     src/ui/map_canvas.cpp \
     src/ui/new_project_dialog.cpp \
     src/ui/profiler_tab.cpp \

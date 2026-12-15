@@ -6,6 +6,8 @@
 #include <QVector>
 
 class QLabel;
+class QComboBox;
+class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTextBrowser;
@@ -32,10 +34,15 @@ private:
     void populateDocs();
     void refreshLanguageUi();
     void loadDocByIndex(int index);
+    void updateSearchResults(const QString& query);
+    void jumpTo(int position);
     void applyGitHubStyle(int bodyPx);
     static QString preprocessMarkdown(const QString& rawMarkdown, bool english);
 
     QVector<HelpDocEntry> m_docs;
+    QListWidget* m_results = nullptr;
+    QComboBox* m_sections = nullptr;
+    QLineEdit* m_searchEdit = nullptr;
     QListWidget* m_tocList = nullptr;
     QTextBrowser* m_viewer = nullptr;
     QLabel* m_tocHeader = nullptr;
@@ -48,6 +55,7 @@ private:
     int m_currentIndex = -1;
     int m_bodyFontPx = 15;
     bool m_english = false;
+    QStringList m_searchTexts;
 };
 
 }  // namespace tpft

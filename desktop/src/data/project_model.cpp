@@ -501,6 +501,8 @@ QJsonObject ProfilerModel::toJson() const {
         n.insert(QStringLiteral("y"), it->y);
         n.insert(QStringLiteral("z"), it->z);
         n.insert(QStringLiteral("isWaypoint"), it->isWaypoint);
+        if (!it->constructionId.isEmpty()) n["constructionId"] = it->constructionId;
+        if (!it->railKind.isEmpty()) n["railKind"] = it->railKind;
         if (!it->mergedAnchors.isEmpty()) {
             QJsonArray ancArr;
             for (const auto& anc : it->mergedAnchors) {
@@ -690,6 +692,8 @@ ProfilerModel ProfilerModel::fromJson(const QJsonObject& obj) {
         sn.y = n.value(QStringLiteral("y")).toDouble();
         sn.z = n.value(QStringLiteral("z")).toDouble();
         sn.isWaypoint = n.value(QStringLiteral("isWaypoint")).toBool(false);
+        sn.constructionId = n["constructionId"].toString();
+        sn.railKind = n["railKind"].toString();
         const QJsonArray ancArr = n.value(QStringLiteral("mergedAnchors")).toArray();
         for (const QJsonValue& av : ancArr) {
             const QJsonObject ao = av.toObject();

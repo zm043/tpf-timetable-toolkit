@@ -1,42 +1,49 @@
 # Door Animation Library
 
-> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
-
-## 1. Why Door Animation Duration Matters
-
-In *Transport Fever 2*, timetable dwell timing does not start the instant wheels stop, nor does a train depart the instant doors begin closing: after stopping, the train plays its door-open animation, waits for passengers or timetable departure time, and plays its door-close animation before accelerating.
-
-Without accounting for each vehicle's actual door open/close duration, point-to-point timetable estimates accumulate **10–20 seconds of systematic error per stop**. This library stores measured door timings per train type and applies them automatically when exporting reference timetables.
+The **Door Animation Library** collects and manages real vehicle door open/close animation durations and automatically applies them when exporting timetable reference sheets from **Ruler & Profiling**.
 
 ---
 
-## 2. Collection Methods & Clean-Stop Filtering
+## 1. Why Measure Door Animation Durations?
 
-No manual stopwatch measurement is required. Use either method below:
+In Transport Fever 2, **timetable dwell timers do not start the instant wheels stop, nor do trains depart the instant doors begin closing** — trains stop, play the door-opening animation, wait for boarding/departure time, and then play the door-closing animation before actually accelerating.
 
-### Method A: Auto-Collect from Existing Save & Rulers
-1. Record normal benchmark runs in-game and save your game (passenger boarding along the route is fine).
+Ignoring real door animation durations introduces a **10–20 second systematic error** on every stop and departure.
+
+---
+
+## 2. Collection Methods & "Clean Stop" Filtering
+
+No stopwatch needed — two automatic collection methods are supported:
+
+### Method A: Auto-Extract from Save & Project Rulers
+
+1. Record normal benchmark runs in-game and save (passenger boarding along the way is fine).
 2. Click **Collect Vehicle Animations (Save + Project Rulers)**:
-   - Scans both `.sav.lua` trajectory caches and existing `.tpft` rulers;
-   - **Clean-Stop Filtering**: The companion mod flags stops where passenger/cargo counts change or timetable holds occur. Dirty stops skip door-open sampling (door-close is still recorded), and repeated runs keep the shortest clean door-open duration so boarding delays never inflate animation times.
-3. Collected entries are deduplicated automatically.
+   - Scans both `.sav.lua` track caches and existing `.tpft` rulers;
+   - **Clean Stop Filtering**: The companion mod detects passenger/cargo changes and timetable holds. Stops with boarding or holds skip door-open sampling (door-close is still recorded), and the shortest clean door-open duration across runs is selected automatically.
+3. Results are deduplicated and added to the library.
 
-### Method B: Dedicated Short Test Line (Recommended for Many Train Types)
-If your save uses many vehicle types or you want to collect door times for trains that will not run long benchmark routes, build a **short 2-station shuttle line** in an empty corner of the map with no passenger demand:
-1. Run each train type on the short line for one round trip (keep 1 train per line while recording) and save the game.
-2. Click **Collect Vehicle Animations (Save + Project Rulers)** in the desktop app to capture clean, interference-free timings for every train type at once.
+### Method B: Dedicated Short Test Line (Recommended)
+
+When you have many vehicle types to measure, build a **very short 2-station test line with no passenger demand**, put all target vehicles in a depot, start recording, and dispatch them one by one (selling each after completion before sending the next), then save and click **Collect Vehicle Animations (Save + Project Rulers)**.
+
+> [!IMPORTANT]
+> **Two Key Rules for Short-Line Batch Measurement:**
+> 1. **Capture the complete sequence**: Each train must complete departing Station 1, arriving at Station 2, and opening its doors — wait until you **at least see the train reverse/turn around at Station 2** before selling it.
+> 2. **Collect in small batches**: Collect in the desktop app after every **2–3 vehicles**. Internal in-game vehicle IDs and names can be messy, making large batches difficult to distinguish when renaming.
 
 ---
 
 ## 3. Renaming & Manual Adjustments
 
-- **Double-click Display Name**: Rename verbose internal consist strings into concise names (e.g., `CR400AF`, `25K Express`). The original internal name is retained in the background for deduplication, so re-collecting will never create duplicates or overwrite your manual edits.
-- **Double-click Duration Cells**: Fine-tune open/close durations manually.
-- **+ Add Manually / Delete Selected**: Pre-enter known timings or remove obsolete entries.
+- **Double-click Display Name**: Rename verbose internal consist names into clean short labels (e.g., `CR400AF`). The original raw name is preserved internally for deduplication, so future collections will not create duplicates or overwrite your manual values.
+- **Double-click Open / Close Columns**: Enter `0–60` seconds manually (Total is auto-summed). Editing durations marks the entry as manual so future auto-collections skip it; renaming alone does not lock durations.
+- **+ Add Vehicle Manually / Delete Selected**: Pre-enter known vehicles before recording or remove obsolete entries.
 
 ---
 
-## 4. Integration
+## 4. Integration with Other Pages
 
-- Importing new benchmark runs in **Ruler & Profiling** automatically updates available entries here.
-- Selecting a train type when exporting a reference XLSX in **Ruler & Profiling** automatically applies its stored door offset.
+- Importing new benchmark runs in **Ruler & Profiling** automatically updates available vehicles here.
+- When exporting a timetable in **Ruler & Profiling → Export Train Timetable**, select a library preset (or enter custom durations manually) to apply accurate door-animation corrections.

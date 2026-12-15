@@ -1,4 +1,5 @@
 #include "ui/station_layout_tab.h"
+#include "ui/station_manager.h"
 
 #include "core/i18n.h"
 #include "data/save_sync_stamp.h"
@@ -77,6 +78,8 @@ StationLayoutTab::StationLayoutTab(const ProjectConfig& config, QWidget* parent)
 
     topBar->addWidget(importBtn);
     topBar->addWidget(syncBtn);
+    auto* stationsBtn = new QPushButton(i18n::tr("车站管理","Stations"),mapPage);
+    topBar->addWidget(stationsBtn);
     topBar->addWidget(fitMapBtn);
     topBar->addWidget(m_mapStatusLabel, 1);
     mapPageLayout->addLayout(topBar);
@@ -324,6 +327,14 @@ StationLayoutTab::StationLayoutTab(const ProjectConfig& config, QWidget* parent)
     m_stack->addWidget(detailPage);
 
     // Connections
+    auto manage = [this](const QString& id) {
+        if (!manageStations(this,m_config.projectFilePath,m_displayModel,m_mapCanvas,id)) return;
+        m_undoStacks.clear();
+        reloadFromProject();
+        emit stationRelationsChanged();
+    };
+    connect(stationsBtn,&QPushButton::clicked,this,[manage]{manage({});});
+    connect(m_mapCanvas,&MapCanvas::manageStationRequested,this,manage);
     connect(importBtn, &QPushButton::clicked, this, &StationLayoutTab::onImportFromSaveClicked);
     connect(syncBtn, &QPushButton::clicked, this, &StationLayoutTab::onSyncMapClicked);
     connect(fitMapBtn, &QPushButton::clicked, m_mapCanvas, &MapCanvas::fitMapToView);
@@ -427,13 +438,19 @@ void StationLayoutTab::rebuildMapDisplayModel() {
     QSet<QString> scannedIds;
     for (auto it = m_layoutLib.stations.constBegin(); it != m_layoutLib.stations.constEnd(); ++it) {
         const auto& st = it.value();
-        scannedIds.insert(st.stationId);
+        if (!st.isMerged()) scannedIds.insert(st.stationId);
         if (st.isMerged()) {
             for (const QString& srcId : st.mergedSourceIds) {
                 scannedIds.insert(srcId);
+                if (!m_displayModel.nodes.contains(srcId) && m_layoutLib.originalStations.contains(srcId)) {
+                    const auto src = m_layoutLib.originalStations.value(srcId);
+                    StationNode node;
+                    node.id=srcId; node.name=src.name; node.x=src.x; node.y=src.y; node.z=src.z;
+                    m_displayModel.nodes.insert(srcId,node);
+                }
             }
         }
-        if (!m_displayModel.nodes.contains(st.stationId)) {
+        if (!st.isMerged() && !m_displayModel.nodes.contains(st.stationId)) {
             StationNode node;
             node.id = st.stationId;
             node.name = st.name;
@@ -461,6 +478,9 @@ void StationLayoutTab::rebuildMapDisplayModel() {
             m_displayModel.mapInfo.widthM / std::max(1.0, m_displayModel.mapInfo.heightM);
     }
 
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    relations.discover(m_displayModel.nodes,&m_layoutLib);
+    m_mapCanvas->setRelations(relations);
     m_mapCanvas->setModel(&m_displayModel);
     m_mapCanvas->setHighlightedStations(scannedIds);
 
@@ -557,7 +577,17 @@ void StationLayoutTab::onDeleteSelectedStations() {
         m_undoStacks.remove(sid);
         if (m_currentStationId == sid) m_currentStationId.clear();
     }
-    saveStationLayoutsToProject(m_config.projectFilePath, m_layoutLib);
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    for (const QString& id : ids) {
+        const auto group = relations.find(id);
+        if (!group.members.isEmpty()) {
+            relations.groups.remove(group.key());
+            relations.separate.insert(group.key());
+        }
+    }
+    QString deleteError;
+    relations.save(m_config.projectFilePath,&m_layoutLib,&deleteError);
+    emit stationRelationsChanged();
     const QFileInfo fiDel(m_config.projectFilePath);
     m_lastProjectFileStamp = QStringLiteral("%1|%2").arg(fiDel.size()).arg(fiDel.lastModified().toMSecsSinceEpoch());
     rebuildMapDisplayModel();
@@ -590,6 +620,10 @@ void StationLayoutTab::onMergeSelectedStations() {
                     "The selected station yard no longer exists. Please select again."));
             return;
         }
+        if (it->isMerged()) {
+            QMessageBox::information(this,windowTitle(),i18n::tr("请先拆分已有联合站场。","Split existing joint yards first."));
+            return;
+        }
         sources.push_back(it.value());
         names.push_back(it.value().name);
     }
@@ -614,6 +648,20 @@ void StationLayoutTab::onMergeSelectedStations() {
         return;
     }
 
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    for (const auto& id : merged.mergedSourceIds) {
+        const auto old = relations.find(id);
+        for (const auto& member : old.members) if (!merged.mergedSourceIds.contains(member)) {
+            QMessageBox::warning(this,windowTitle(),i18n::tr("请先在车站管理中调整已有的关联。","Edit existing groups in Manage stations first."));
+            return;
+        }
+    }
+    auto group = relations.find(merged.mergedSourceIds.first());
+    if (group.members.isEmpty()) group.display = "together";
+    group.members = merged.mergedSourceIds;
+    group.name = merged.name;
+    group.joint = true;
+    relations.put(group);
     const StationLayoutLibrary previousLib = m_layoutLib;
     for (const auto& src : sources) {
         const QString& sid = src.stationId;
@@ -626,7 +674,7 @@ void StationLayoutTab::onMergeSelectedStations() {
     m_layoutLib.originalStations.insert(merged.stationId, merged);
 
     QString saveErr;
-    if (!saveStationLayoutsToProject(m_config.projectFilePath, m_layoutLib, &saveErr)) {
+    if (!relations.save(m_config.projectFilePath,&m_layoutLib,&saveErr)) {
         m_layoutLib = previousLib;
         QMessageBox::critical(
             this, tpft::i18n::tr("保存项目文件失败", "Failed to Save Project File"),
@@ -636,6 +684,7 @@ void StationLayoutTab::onMergeSelectedStations() {
         return;
     }
 
+    emit stationRelationsChanged();
     for (const auto& src : sources) {
         m_undoStacks.remove(src.stationId);
     }
@@ -676,7 +725,11 @@ void StationLayoutTab::onSplitSelectedMergedStation() {
     }
 
     QString saveErr;
-    if (!saveStationLayoutsToProject(m_config.projectFilePath, m_layoutLib, &saveErr)) {
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    auto group = relations.find(sourceIds.first());
+    group.joint = false;
+    relations.put(group);
+    if (!relations.save(m_config.projectFilePath,&m_layoutLib,&saveErr)) {
         m_layoutLib = previousLib;
         QMessageBox::critical(this, tpft::i18n::tr("保存项目文件失败", "Failed to Save Project File"),
                               tpft::i18n::tr(
@@ -692,6 +745,7 @@ void StationLayoutTab::onSplitSelectedMergedStation() {
     if (m_currentStationId == sid) {
         m_currentStationId.clear();
     }
+    emit stationRelationsChanged();
     const QFileInfo fiSplit(m_config.projectFilePath);
     m_lastProjectFileStamp = QStringLiteral("%1|%2").arg(fiSplit.size()).arg(fiSplit.lastModified().toMSecsSinceEpoch());
     rebuildMapDisplayModel();
@@ -766,18 +820,44 @@ void StationLayoutTab::onImportFromSaveClicked() {
         appendOnly = (box.clickedButton() == appendBtn);
     }
 
-    const int changedCount = mergeStationLayouts(m_layoutLib, lib, appendOnly);
+    auto staged = m_layoutLib;
+    const int changedCount = mergeStationLayouts(staged, lib, appendOnly);
+    auto relations = StationRelations::load(m_config.projectFilePath);
+    auto scanNodes = m_displayModel.nodes;
+    for (const auto& yard : staged.stations) {
+        if (yard.isMerged()) {
+            for (const auto& id : yard.mergedSourceIds) {
+                if (scanNodes.contains(id) || !staged.originalStations.contains(id)) continue;
+                const auto source=staged.originalStations.value(id);
+                StationNode n; n.id=id; n.name=source.name; n.x=source.x; n.y=source.y; n.z=source.z;
+                scanNodes.insert(id,n);
+            }
+        } else if (!scanNodes.contains(yard.stationId)) {
+            StationNode n; n.id=yard.stationId; n.name=yard.name; n.x=yard.x; n.y=yard.y; n.z=yard.z;
+            scanNodes.insert(n.id,n);
+        }
+    }
+    relations.discover(scanNodes,&staged);
+    for (auto& g : relations.groups) {
+        bool ready=true;
+        for (const auto& id : g.members) if (!staged.stations.contains(id)) ready=false;
+        if (!ready) continue;
+        if (!g.automatic && !g.joint) continue;
+        if (joinYards(staged,g)) g.automatic=false;
+    }
     if (!appendOnly) {
         m_undoStacks.clear();
     }
     QString saveErr;
-    if (!saveStationLayoutsToProject(m_config.projectFilePath, m_layoutLib, &saveErr)) {
+    if (!relations.save(m_config.projectFilePath,&staged,&saveErr)) {
         QMessageBox::critical(this, tpft::i18n::tr("保存项目文件失败", "Failed to Save Project File"),
                               tpft::i18n::tr(
                                   "无法将站场结构写入项目文件 (.tpft)：\n%1",
                                   "Could not write the yard layouts to the project file (.tpft):\n%1").arg(saveErr));
         return;
     }
+    m_layoutLib = std::move(staged);
+    emit stationRelationsChanged();
     const QFileInfo fiImp(m_config.projectFilePath);
     m_lastProjectFileStamp = QStringLiteral("%1|%2").arg(fiImp.size()).arg(fiImp.lastModified().toMSecsSinceEpoch());
 

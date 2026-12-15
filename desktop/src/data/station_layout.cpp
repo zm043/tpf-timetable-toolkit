@@ -5,6 +5,8 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
+#include <algorithm>
 #include <QStringList>
 #include <cctype>
 #include <cmath>
@@ -323,6 +325,12 @@ QPointF StationLayout::evalHermiteTangent(const QPointF& p0,
 }
 
 bool StationLayout::hasPlatformIndices() const {
+    for (const auto& claim : platformClaims) {
+        if (claim.platformIdx <= 0) continue;
+        for (const auto& edge : edges) {
+            if (edge.id == claim.edgeId && edge.isStation) return true;
+        }
+    }
     for (const auto& e : edges) {
         if (e.isStation && e.platformIdx > 0) return true;
     }
@@ -400,6 +408,11 @@ QJsonObject StationLayout::toJson() const {
         exArr.append(exo);
     }
     o[QStringLiteral("exits")] = exArr;
+    QJsonArray claims;
+    for (const auto& c : platformClaims)
+        claims.append(QJsonObject{{"edgeId",static_cast<double>(c.edgeId)},
+            {"platformIdx",c.platformIdx},{"owner",c.ownerStationId}});
+    o["platformClaims"] = claims;
     return o;
 }
 
@@ -423,6 +436,14 @@ StationLayout StationLayout::fromJson(const QJsonObject& o) {
         }
     }
 
+    for (const auto& v : o["platformClaims"].toArray()) {
+        const auto c = v.toObject();
+        YardPlatformClaim claim;
+        claim.edgeId = static_cast<qint64>(c["edgeId"].toDouble());
+        claim.platformIdx = c["platformIdx"].toInt();
+        claim.ownerStationId = c["owner"].toString();
+        if (claim.edgeId > 0 && claim.platformIdx > 0) s.platformClaims.append(claim);
+    }
     for (const auto& v : o[QStringLiteral("nodes")].toArray()) {
         const QJsonArray r = v.toArray();
         if (r.size() < 6) continue;
@@ -534,17 +555,18 @@ void recomputeStationLayoutCounts(StationLayout& layout) {
         }
     }
 
-    // Platform indices are local to their owning station. Multiple edges can
-    // belong to the same platform, and different sources can share an index.
+    // Preserve per-source logical platform claims even when physical edges overlap.
     QMap<QString, QMap<int, bool>> platforms;
-    for (const YardEdge& edge : layout.edges) {
-        if (!edge.isStation || edge.platformIdx <= 0) {
-            continue;
-        }
-        const QString& owner = edge.ownerStationId.isEmpty()
-                                   ? layout.stationId
-                                   : edge.ownerStationId;
-        platforms[owner].insert(edge.platformIdx, true);
+    QSet<qint64> validEdges;
+    for (const auto& edge : layout.edges) validEdges.insert(edge.id);
+    for (const auto& c : layout.platformClaims) {
+        if (validEdges.contains(c.edgeId) && c.platformIdx > 0)
+            platforms[c.ownerStationId.isEmpty()?layout.stationId:c.ownerStationId].insert(c.platformIdx,true);
+    }
+    if (layout.platformClaims.isEmpty()) for (const YardEdge& edge : layout.edges) {
+        if (!edge.isStation || edge.platformIdx <= 0) continue;
+        const QString& owner = edge.ownerStationId.isEmpty()?layout.stationId:edge.ownerStationId;
+        platforms[owner].insert(edge.platformIdx,true);
     }
 
     layout.platformCount = 0;
@@ -557,12 +579,20 @@ bool stationLayoutRawDiffers(const StationLayout& a, const StationLayout& b) {
     if (a.nodes.size() != b.nodes.size()
         || a.edges.size() != b.edges.size()
         || a.exits.size() != b.exits.size()
+        || a.platformClaims.size() != b.platformClaims.size()
         || a.name != b.name) {
         return true;
     }
 
     // Compare by entity ID so serialization order does not trigger a refresh.
     // Round coordinates to millimetres to suppress floating-point export noise.
+    auto claimKeys=[](const QVector<YardPlatformClaim>& claims) {
+        QSet<QString> keys;
+        for (const auto& c : claims)
+            keys.insert(QStringLiteral("%1|%2|%3").arg(c.edgeId).arg(c.platformIdx).arg(c.ownerStationId));
+        return keys;
+    };
+    if (claimKeys(a.platformClaims) != claimKeys(b.platformClaims)) return true;
     QMap<qint64, const YardNode*> nodesById;
     for (const YardNode& node : a.nodes) {
         nodesById.insert(node.id, &node);
@@ -757,8 +787,16 @@ StationLayout buildMergedStationLayout(const QVector<StationLayout>& sources,
 
         for (const YardEdge& sourceEdge : src.edges) {
             YardEdge edge = sourceEdge;
-            if (edge.isStation && edge.platformIdx > 0 && edge.ownerStationId.isEmpty()) {
-                edge.ownerStationId = src.stationId;
+            if (edge.isStation && edge.platformIdx > 0) {
+                const auto addClaim = [&](const YardPlatformClaim& sourceClaim) {
+                    const QString owner = sourceClaim.ownerStationId.isEmpty()?src.stationId:sourceClaim.ownerStationId;
+                    for (const auto& old : merged.platformClaims)
+                        if (old.edgeId==sourceClaim.edgeId && old.platformIdx==sourceClaim.platformIdx && old.ownerStationId==owner) return;
+                    merged.platformClaims.append({sourceClaim.edgeId,sourceClaim.platformIdx,owner});
+                };
+                if (src.platformClaims.isEmpty()) addClaim({edge.id,edge.platformIdx,edge.ownerStationId});
+                else for (const auto& claim : src.platformClaims) if (claim.edgeId==edge.id) addClaim(claim);
+                if (edge.ownerStationId.isEmpty()) edge.ownerStationId = src.stationId;
             }
 
             const auto existing = edgeIndices.constFind(edge.id);

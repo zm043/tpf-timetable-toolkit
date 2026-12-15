@@ -342,10 +342,9 @@ local Profiler = {
 -- ============================================================
 
 local function makeNextGen(prevGen)
-    local now = os.time() or 0
-    local prev = tonumber(prevGen) or 0
-    if now <= prev then now = prev + 1 end
-    return now
+    -- StartGameSim compares two ScriptSave results. Advance even legacy timestamp
+    -- generations deterministically, without consulting the system clock.
+    return math.max(0, tonumber(prevGen) or 0) + 1
 end
 
 local function bumpCacheMetaRev()
@@ -895,40 +894,100 @@ end
 -- Engine Thread: Static World Data (Rail Stations, Lines, Stops & Terminals)
 -- ============================================================
 
-function Profiler:buildEdgeToStationGroupMap()
-    local edgeMap = {}
-    local s2cMap = getStation2ConstructionMapSafe()
-    local conInfoCache = {}
-    local visitedCons = {}
+-- A station group can span several buildings. Only a single, proven
+-- construction is suitable for automatic grouping on the desktop.
+local function stationMembership(s2c, cache)
+    local groups, buildings, kinds = {}, {}, {}
+    for st, con in pairs(s2c or {}) do
+        if type(st) == "number" and type(con) == "number" and con > 0
+            and isStationEntityRail(st, nil, s2c, cache) then
+            local ok, sg = pcall(function() return api.engine.system.stationGroupSystem.getStationGroup(st) end)
+            if ok and sg and sg > 0 then
+                groups[con] = groups[con] or {}
+                groups[con][sg] = true
+                if buildings[sg] and buildings[sg] ~= con then buildings[sg] = 0
+                else buildings[sg] = con end
+                local kind = "unknown"
+                pcall(function()
+                    local comp = api.engine.getComponent(st, api.type.ComponentType.STATION)
+                    if comp.cargo == true then kind = "cargo"
+                    elseif comp.cargo == false then kind = "passenger" end
+                end)
+                if kinds[sg] and kinds[sg] ~= kind then kinds[sg] = "unknown"
+                else kinds[sg] = kind end
+            end
+        end
+    end
+    return groups, buildings, kinds
+end
 
-    if s2cMap then
-        for stId, conId in pairs(s2cMap) do
-            if type(stId) == "number" and type(conId) == "number" and conId > 0 and not visitedCons[conId] then
-                local isRail = isStationEntityRail(stId, nil, s2cMap, conInfoCache)
-                if isRail then
-                    local okSg, sgId = pcall(function()
-                        return api.engine.system.stationGroupSystem.getStationGroup(stId)
-                    end)
-                    if okSg and sgId and sgId > 0 then
-                        visitedCons[conId] = true
-                        local okCon, con = pcall(function()
-                            return api.engine.getComponent(conId, api.type.ComponentType.CONSTRUCTION)
-                        end)
-                        if okCon and con and con.frozenEdges then
-                            for _, edgeId in ipairs(con.frozenEdges) do
-                                local eid = extractEdgeEntity(edgeId)
-                                if type(eid) == "number" then
-                                    edgeMap[eid] = sgId
-                                end
+function Profiler:buildEdgeToStationGroupMap()
+    local s2c, cache = getStation2ConstructionMapSafe(), {}
+    local groups, _, kinds = stationMembership(s2c, cache)
+    local byEdge, byTerminal, shared = {}, {}, {}
+    for conId, members in pairs(groups) do
+        local ids = {}
+        for sg in pairs(members) do ids[#ids+1] = sg end
+        local function priority(id)
+            if kinds[id] == "passenger" then return 0 end
+            if kinds[id] == "cargo" then return 2 end
+            local name = getEntityName(id) or ""
+            if name:find("货场") or name:find("货运") then return 2 end
+            return 1
+        end
+        table.sort(ids, function(a,b)
+            local x,y = priority(a), priority(b)
+            return x < y or (x == y and a < b)
+        end)
+        local ok, con = pcall(function()
+            return api.engine.getComponent(conId, api.type.ComponentType.CONSTRUCTION)
+        end)
+        if ok and con and con.frozenEdges then
+            local terminals, frozen, nodeAdj = {}, {}, {}
+            for _, raw in ipairs(con.frozenEdges) do
+                local eid = extractEdgeEntity(raw)
+                if eid then
+                    frozen[eid] = true
+                    local be = api.engine.getComponent(eid, api.type.ComponentType.BASE_EDGE)
+                    if be then
+                        nodeAdj[be.node0] = nodeAdj[be.node0] or {}
+                        nodeAdj[be.node1] = nodeAdj[be.node1] or {}
+                        table.insert(nodeAdj[be.node0],eid)
+                        table.insert(nodeAdj[be.node1],eid)
+                    end
+                end
+            end
+            if #ids > 1 then
+                for _, sg in ipairs(ids) do
+                    for _, desc in ipairs(getRailTerminalsForStationGroup(sg, s2c, cache)) do
+                        local vn = desc.term and desc.term.vehicleNodeId
+                        local node = vn and vn.entity
+                        local eid = node and (frozen[node] and node or nil)
+                        if not eid and nodeAdj[node] then
+                            for _, candidate in ipairs(nodeAdj[node]) do
+                                if frozen[candidate] then eid=candidate; break end
                             end
                         end
+                        if eid then
+                            if terminals[eid] and terminals[eid] ~= sg then terminals[eid] = 0
+                            else terminals[eid] = sg end
+                        end
+                    end
+                end
+            end
+            for _, edge in ipairs(con.frozenEdges) do
+                local eid = extractEdgeEntity(edge)
+                if eid then
+                    byEdge[eid] = ids[1]
+                    if #ids > 1 then
+                        shared[eid] = members
+                        byTerminal[eid] = terminals[eid]
                     end
                 end
             end
         end
     end
-
-    self.edgeToStationGroup = edgeMap
+    self.edgeToStationGroup, self.sharedRailEdges, self.terminalRailEdges = byEdge, shared, byTerminal
 end
 
 function Profiler:collectStaticWorldData(isAuto)
@@ -946,6 +1005,7 @@ function Profiler:collectStaticWorldData(isAuto)
 
     -- 1. Collect ONLY RAIL station groups via O(1) station->construction map (ZERO global CONSTRUCTION scan!)
     local railStationGroups, sgToConId, s2cMap, conInfoCache = collectRailStationGroupSet()
+    local _, buildings, kinds = stationMembership(s2cMap, conInfoCache)
     local stCnt = 0
     for entityId, _ in pairs(railStationGroups) do
         local name = getEntityName(entityId)
@@ -955,6 +1015,8 @@ function Profiler:collectStaticWorldData(isAuto)
         if x then
             nodes[tostring(entityId)] = {
                 id = entityId,
+                constructionId = buildings[entityId] or 0,
+                railKind = kinds[entityId] or "unknown",
                 name = name,
                 x = round2(x),
                 y = round2(y),
@@ -1826,6 +1888,8 @@ function Profiler:stopRecording()
         vdata.lastStopIdx = nil
         vdata.lastLineId = nil
         vdata.lastInSG = nil
+        vdata.lastStopGroup = nil
+        vdata.lastTrackGroup = nil
     end
 
     self.savedData.version = 4
@@ -1976,6 +2040,8 @@ function Profiler:sampleSelectedLines()
                             lastStopIdx = nil,
                             lastLineId = nil,
                             lastInSG = nil,
+                            lastStopGroup = nil,
+                            lastTrackGroup = nil,
                             lastDoorDirty = nil,
                             stopInitialLoad = nil,
                             stopDirty = false,
@@ -1996,6 +2062,20 @@ function Profiler:sampleSelectedLines()
                         local stopIdx = tv.stopIndex or 0
                         local edgeEntity = getVehicleCurrentEdgeEntity(vehId) or 0
                         local inSG = (edgeEntity ~= 0 and self.edgeToStationGroup[edgeEntity]) or 0
+                        local trackGroup = (edgeEntity ~= 0 and self.terminalRailEdges
+                            and self.terminalRailEdges[edgeEntity]) or 0
+
+                        -- Keep the building marker stable through the whole visit.
+                        -- The desktop resolves the visit once, including both approaches.
+                        local members = self.sharedRailEdges and self.sharedRailEdges[edgeEntity]
+                        local stopGroup = 0
+                        if members and st == 2 then
+                            local ok, sg = pcall(function()
+                                local line = api.engine.getComponent(lineId, api.type.ComponentType.LINE)
+                                return line.stops[stopIdx + 1].stationGroup
+                            end)
+                            if ok and members[sg] then stopGroup = sg end
+                        end
 
                         -- Mark AT_TERMINAL stops as dirty for door-open animation measurement when
                         -- passengers/cargo board/alight or Timetables holds the vehicle (manualDeparture).
@@ -2023,6 +2103,8 @@ function Profiler:sampleSelectedLines()
                             and (vEntry.lastStopIdx == stopIdx)
                             and (vEntry.lastLineId == lineId)
                             and (vEntry.lastInSG == inSG)
+                            and (vEntry.lastStopGroup == stopGroup)
+                            and (vEntry.lastTrackGroup == trackGroup)
                             and (vEntry.lastDoorDirty == doorDirty)
                             and (speedMs >= 0 and speedMs < 0.01)
 
@@ -2040,11 +2122,18 @@ function Profiler:sampleSelectedLines()
                                     round3(speedMs), st, doors, stopIdx, lineId, inSG, edgeEntity
                                 )
                             end
+                            if members then
+                                local last = #vEntry.rows
+                                vEntry.rows[last] = vEntry.rows[last] .. (doorDirty == 1 and "," or ",0,")
+                                    .. tostring(stopGroup) .. "," .. tostring(trackGroup)
+                            end
                             vEntry.lastState = st
                             vEntry.lastDoors = doors
                             vEntry.lastStopIdx = stopIdx
                             vEntry.lastLineId = lineId
                             vEntry.lastInSG = inSG
+                            vEntry.lastStopGroup = stopGroup
+                            vEntry.lastTrackGroup = trackGroup
                             vEntry.lastDoorDirty = doorDirty
                         end
                     end
@@ -3578,12 +3667,10 @@ function data()
         end,
 
         save = function()
-            -- ZERO background periodic polling!
-            -- Only auto-collects ONCE on a brand-new save that has never collected or explicitly cleared Cache 2.
-            -- Afterward, Cache 2 only refreshes on explicit button click, STOP recording, or MARK_LINES_IMPORTED,
-            -- keeping normal gameplay 100% silent and preserving desktop sync stamps & user cache clearing.
+            -- An empty map stays empty after collection. Its saved generation must
+            -- prevent a second collection when a fresh script loads that snapshot.
             if (not Profiler.isRecording)
-                and (not Profiler.hasCollectedOnce)
+                and Profiler.savedData.stationsLinesGen == 0
                 and (not Profiler.savedData.stationsLinesClearedByUser)
                 and (next(Profiler.savedData.stations or {}) == nil)
                 and (next(Profiler.savedData.lines or {}) == nil) then

@@ -27,6 +27,7 @@ namespace {
 constexpr int kItemRoleKind = 1;       // "station" or "segment"
 constexpr int kItemRoleStationId = 2;  // QString
 constexpr int kItemRoleSegmentId = 3;  // QString
+constexpr int kItemRoleGrouped = 4;    // bool, station display group marker
 
 // Iterative Douglas-Peucker simplification for display/hit-test polylines (never mutates model data)
 QVector<QPointF> simplifyPolylineDP(const QVector<QPointF>& pts, double tol) {
@@ -251,95 +252,6 @@ struct SchematicStationAnchor {
     QPointF axis{1.0, 0.0};
     bool hasAxis = false;
 };
-
-bool isFreightOrDepotName(const QString& name) {
-    return name.contains(QStringLiteral("货场"))
-        || name.contains(QStringLiteral("货运"))
-        || name.contains(QStringLiteral("车辆段"))
-        || name.contains(QStringLiteral("动车所"))
-        || name.contains(QStringLiteral("机务段"))
-        || name.contains(QStringLiteral("编组"));
-}
-
-QMap<QString, SchematicStationAnchor> computeBaseSchematicStationAnchors(const ProfilerModel& model);
-
-// Separate co-located stations using display-only offsets perpendicular to the main spine.
-// Cluster membership is determined from the original, unshifted schematic anchors.
-QMap<QString, SchematicStationAnchor> computeSchematicStationAnchors(const ProfilerModel& model) {
-    auto anchors = computeBaseSchematicStationAnchors(model);
-
-    constexpr double kClusterDistanceM = 35.0;
-    constexpr double kSeparationStepM = 90.0;
-
-    struct StationEntry {
-        QString id;
-        QPointF pos;
-        bool isFreight = false;
-        bool visited = false;
-    };
-
-    QVector<StationEntry> stations;
-    stations.reserve(model.nodes.size());
-    for (auto it = model.nodes.constBegin(); it != model.nodes.constEnd(); ++it) {
-        if (it->isWaypoint) continue;
-        const auto anchorIt = anchors.constFind(it.key());
-        if (anchorIt == anchors.constEnd()) continue;
-        stations.push_back({it.key(), anchorIt->pos, isFreightOrDepotName(it->name), false});
-    }
-
-    // Find connected clusters before applying any visual displacement.
-    for (qsizetype i = 0; i < stations.size(); ++i) {
-        if (stations[i].visited) continue;
-
-        QVector<qsizetype> cluster;
-        cluster.push_back(i);
-        stations[i].visited = true;
-
-        for (qsizetype head = 0; head < cluster.size(); ++head) {
-            const QPointF center = stations[cluster[head]].pos;
-            for (qsizetype j = 0; j < stations.size(); ++j) {
-                if (stations[j].visited) continue;
-                if (dist2DPt(center, stations[j].pos) > kClusterDistanceM) continue;
-                stations[j].visited = true;
-                cluster.push_back(j);
-            }
-        }
-
-        if (cluster.size() < 2) continue;
-
-        // Keep the passenger station on the main spine with deterministic ID ordering.
-        std::sort(cluster.begin(), cluster.end(),
-                  [&stations](qsizetype lhs, qsizetype rhs) {
-            const auto& a = stations[lhs];
-            const auto& b = stations[rhs];
-            if (a.isFreight != b.isFreight) return !a.isFreight;
-            return a.id < b.id;
-        });
-
-        QPointF normal(0.0, 1.0);
-        for (const qsizetype member : cluster) {
-            const auto anchorIt = anchors.constFind(stations[member].id);
-            if (anchorIt == anchors.constEnd() || !anchorIt->hasAxis) continue;
-
-            bool okNormal = false;
-            const QPointF candidate = normalize2D(
-                -anchorIt->axis.y(), anchorIt->axis.x(), &okNormal);
-            if (!okNormal) continue;
-            normal = candidate;
-            break;
-        }
-
-        // Offset sequence: 0, +90, -90, +180, -180, ... meters.
-        for (qsizetype idx = 1; idx < cluster.size(); ++idx) {
-            const double stepM = kSeparationStepM * static_cast<double>((idx + 1) / 2);
-            const double signedStepM = (idx % 2 == 1) ? stepM : -stepM;
-            auto& anchor = anchors[stations[cluster[idx]].id];
-            anchor.pos += normal * signedStepM;
-        }
-    }
-
-    return anchors;
-}
 
 // Compute clean display-only station anchors & track axes from incident corridors.
 // Never mutates m_model->nodes or m_model->segments (exact GPS/throat data stays intact).
@@ -1018,6 +930,11 @@ public:
     void paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*) override {
         painter->setRenderHint(QPainter::Antialiasing, true);
 
+        if (data(kItemRoleGrouped).toBool()) {
+            painter->setPen(QPen(QColor(37, 99, 160), 1.6));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawEllipse(QPointF(), 10, 10);
+        }
         if (m_isHighlightedStop) {
             // Stop station: solid blue core with a soft blue halo.
             QColor halo(theme::data::kStop);
@@ -1153,6 +1070,22 @@ MapCanvas::MapCanvas(QWidget* parent)
     setFocusPolicy(Qt::StrongFocus);
     setCursor(Qt::OpenHandCursor);
     m_hudUpdateTimer.start();
+}
+
+void MapCanvas::setRelations(const StationRelations& relations, bool manager) {
+    m_relations = relations;
+    m_manager = manager;
+}
+
+void MapCanvas::locateStation(const QString& id) {
+    if (!m_model || !m_model->nodes.contains(id)) return;
+    const auto n = m_model->nodes.value(id);
+    if (currentPixelsPerMeter() < 0.4) setTransform(QTransform::fromScale(0.4,0.4));
+    m_selectedStationId = id;
+    m_highlightedStations.insert(id);
+    rebuildScene();
+    const auto item = m_stationItemsById.value(id);
+    centerOn(item ? item->scenePos() : QPointF(n.x,-n.y));
 }
 
 void MapCanvas::setModel(const ProfilerModel* model) {
@@ -1324,8 +1257,68 @@ void MapCanvas::rebuildScene() {
     m_scene->setSceneRect(mi.minX - pad, -mi.maxY - pad, mi.widthM + 2.0 * pad, mi.heightM + 2.0 * pad);
 
     const RulerProfile* activeRuler = m_model->findRuler(m_activeRulerId);
-    const QMap<QString, SchematicStationAnchor> schematicAnchors = computeSchematicStationAnchors(*m_model);
-
+    auto schematicAnchors = computeBaseSchematicStationAnchors(*m_model);
+    m_connected.clear();
+    m_members.clear();
+    m_hasGroups = false;
+    for (const auto& seg : m_model->segments) {
+        m_connected.insert(seg.fromNodeId);
+        m_connected.insert(seg.toNodeId);
+    }
+    QSet<QString> shown = m_connected;
+    for (const auto& n : m_model->nodes) {
+        if (m_connected.isEmpty() || m_stationStatusColors.contains(n.id)
+            || m_highlightedStations.contains(n.id) || n.id == m_selectedStationId)
+            shown.insert(n.id);
+    }
+    QMap<QString,QString> captions;
+    QSet<QString> collapsed, handled;
+    const double ppm = std::max(0.001,currentPixelsPerMeter());
+    auto arrange = [&](QStringList ids, const QString& mode, const QString& name) {
+        ids.removeDuplicates();
+        if (ids.size() < 2) return;
+        m_hasGroups = true;
+        std::sort(ids.begin(),ids.end(),[&](const QString& a,const QString& b){
+            const bool fa = freightNode(m_model->nodes[a]), fb = freightNode(m_model->nodes[b]);
+            return fa != fb ? !fa : a < b;
+        });
+        const auto primary = ids.first();
+        const auto base = schematicAnchors.value(primary);
+        double span = 0;
+        for (const auto& id : ids) {
+            handled.insert(id);
+            shown.insert(id);
+            span = std::max(span,dist2DPt(base.pos,schematicAnchors.value(id).pos));
+        }
+        const bool fold = mode == "together" || (mode != "apart" && span*ppm < 26);
+        if (fold) {
+            m_members[primary] = ids;
+            captions[primary] = name.isEmpty() ? m_model->nodes[primary].name : name;
+            for (const auto& id : ids.mid(1)) {
+                schematicAnchors[id].pos = base.pos;
+                collapsed.insert(id);
+            }
+        } else {
+            // Keep real separation where possible. Fan out coincident symbols only.
+            const QPointF normal = base.hasAxis ? QPointF(-base.axis.y(),base.axis.x()) : QPointF(0,1);
+            QList<QPointF> placed;
+            for (const auto& id : ids) {
+                auto& pos = schematicAnchors[id].pos;
+                int slot = 0;
+                while (std::any_of(placed.begin(),placed.end(),[&](QPointF q){return dist2DPt(pos,q)*ppm < 21;})) {
+                    ++slot;
+                    pos = base.pos + normal * (double((slot+1)/2)*(slot%2 ? 1 : -1)*25.0/ppm);
+                }
+                placed.append(pos);
+            }
+        }
+    };
+    for (const auto& g : m_relations.groups) {
+        QStringList ids;
+        for (const auto& id : g.members)
+            if (m_model->nodes.contains(id) && !m_model->nodes[id].isWaypoint) ids.append(id);
+        arrange(ids,g.display,g.name);
+    }
     // 1. Physical station-to-station segments (schematic display only; exact model data untouched)
     m_segmentHits.reserve(m_model->segments.size());
     for (auto it = m_model->segments.constBegin(); it != m_model->segments.constEnd(); ++it) {
@@ -1358,43 +1351,33 @@ void MapCanvas::rebuildScene() {
 
     // 2. Rail stations & waypoints (when segments exist, only show stations actually connected to rail segments
     //    so legacy saves containing unrelated bus/tram stops never clutter the map)
-    QSet<QString> connectedNodeIds;
-    for (auto it = m_model->segments.constBegin(); it != m_model->segments.constEnd(); ++it) {
-        connectedNodeIds.insert(it->fromNodeId);
-        connectedNodeIds.insert(it->toNodeId);
-    }
-    const bool filterToConnected = !connectedNodeIds.isEmpty();
-
-    m_visibleStations.reserve(m_model->nodes.size());
-    m_labelStations.reserve(m_model->nodes.size());
-    for (auto it = m_model->nodes.constBegin(); it != m_model->nodes.constEnd(); ++it) {
-        if (filterToConnected && !connectedNodeIds.contains(it.key()) && !m_stationStatusColors.contains(it.key())) continue;
-        StationNode visualNode = it.value();
-        if (schematicAnchors.contains(it.key())) {
-            const QPointF& vp = schematicAnchors[it.key()].pos;
-            visualNode.x = vp.x();
-            visualNode.y = vp.y();
+    m_visibleStations.reserve(shown.size());
+    for (const auto& n : m_model->nodes) {
+        if (!shown.contains(n.id) || collapsed.contains(n.id)) continue;
+        StationNode visualNode = n;
+        const auto pos = schematicAnchors.value(n.id).pos;
+        visualNode.x = pos.x();
+        visualNode.y = pos.y();
+        const auto ids = m_members.value(n.id,QStringList{n.id});
+        bool stop = false, pass = false;
+        QColor status;
+        for (const auto& id : ids) {
+            stop |= m_highlightedStations.contains(id);
+            pass |= m_highlightedPassStations.contains(id);
+            if (m_stationStatusColors.contains(id)) status = m_stationStatusColors[id];
         }
-        auto* item = new StationMapItem(
-            visualNode,
-            it.key() == m_selectedStationId,
-            it.key() == m_hoveredStationId,
-            m_highlightedStations.contains(it.key()),
-            m_highlightedPassStations.contains(it.key()),
-            m_stationStatusColors.value(it.key()));
+        auto* item = new StationMapItem(visualNode, ids.contains(m_selectedStationId),
+            ids.contains(m_hoveredStationId),stop,pass,status);
+        item->setData(kItemRoleGrouped,ids.size()>1);
         item->setVisible(m_showStations);
         m_scene->addItem(item);
         m_stationItems.push_back(item);
-        m_stationItemsById.insert(it.key(), item);
-
-        CachedStationEntry entry;
-        entry.id = visualNode.id;
-        entry.name = visualNode.name;
-        entry.scenePos = QPointF(visualNode.x, -visualNode.y);
-        entry.isWaypoint = visualNode.isWaypoint;
-        m_visibleStations.push_back(entry);
-        // Recognized '#' waypoints (e.g. 线路所) are also shown with subtle labels below station priority
-        m_labelStations.push_back(entry);
+        for (const auto& id : ids) {
+            m_stationItemsById.insert(id,item);
+            const auto& node = m_model->nodes[id];
+            m_visibleStations.append({id,node.name,item->scenePos(),node.isWaypoint});
+        }
+        m_labelStations.append({n.id,captions.value(n.id,n.name),item->scenePos(),n.isWaypoint});
     }
 
     viewport()->update();
@@ -1409,6 +1392,7 @@ void MapCanvas::fitMapToView() {
                          mi.widthM + 2.0 * marginX, mi.heightM + 2.0 * marginY);
     resetTransform();
     fitInView(mapRect, Qt::KeepAspectRatio);
+    if (m_hasGroups) rebuildScene();
     if (viewport()->width() >= 150 && viewport()->height() >= 150) {
         m_hasFittedOnce = true;
     }
@@ -1501,6 +1485,7 @@ void MapCanvas::wheelEvent(QWheelEvent* event) {
     }
 
     scale(factor, factor);
+    if (m_hasGroups) rebuildScene();
     viewport()->update();
     event->accept();
 }
@@ -1636,7 +1621,7 @@ void MapCanvas::mouseReleaseEvent(QMouseEvent* event) {
                         st.id,
                         st.name,
                         st.isWaypoint,
-                        isFreightOrDepotName(st.name),
+                        freightNode(m_model->nodes[st.id]),
                         distancePx
                     });
                 }
@@ -1670,13 +1655,28 @@ void MapCanvas::mouseReleaseEvent(QMouseEvent* event) {
                     QString label = candidate.isWaypoint
                         ? candidate.name + tpft::i18n::tr(" [路径点]", " [Waypoint]")
                         : candidate.name;
+                    if (!candidate.isWaypoint && m_manager) {
+                        label += QStringLiteral("  ·  ") + candidate.id;
+                        if (!m_connected.contains(candidate.id))
+                            label += tpft::i18n::tr("  [暂无路段]", "  [No segments]");
+                    }
                     // Escape menu mnemonics so station names display literally.
                     label.replace(QStringLiteral("&"), QStringLiteral("&&"));
                     QAction* action = menu.addAction(label);
                     action->setData(candidate.id);
                 }
 
+                QAction* manage = nullptr;
+                if (m_manager && !candidates.first().isWaypoint) {
+                    menu.addSeparator();
+                    manage = menu.addAction(tpft::i18n::tr("管理车站关联…", "Manage stations…"));
+                }
                 if (QAction* chosen = menu.exec(event->globalPosition().toPoint())) {
+                    if (chosen == manage) {
+                        emit manageStationRequested(candidates.first().id);
+                        event->accept();
+                        return;
+                    }
                     const QString chosenId = chosen->data().toString();
                     updateItemSelectionState(chosenId, QString());
                     emit stationClicked(chosenId);
@@ -1691,6 +1691,15 @@ void MapCanvas::mouseReleaseEvent(QMouseEvent* event) {
 
 void MapCanvas::contextMenuEvent(QContextMenuEvent* event) {
     if (!m_model || !m_model->hasValidMap()) return;
+    if (m_manager) {
+        const auto id = pickStationAt(event->pos());
+        if (!id.isEmpty() && !m_model->nodes.value(id).isWaypoint) {
+            QMenu options(this);
+            auto* action = options.addAction(tpft::i18n::tr("管理车站关联…", "Manage stations…"));
+            if (options.exec(event->globalPos()) == action) emit manageStationRequested(id);
+            return;
+        }
+    }
     const QString segId = pickSegmentAt(event->pos());
     if (segId.isEmpty()) return;
 

@@ -57,6 +57,7 @@ public:
 
 public slots:
     void importOrRefreshSave();
+    void refreshStationRelations();
 
 signals:
     void doorAnimLibraryUpdated();

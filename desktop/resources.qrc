@@ -9,6 +9,10 @@
         <file>docs/06_platform_scheduler.md</file>
         <file>docs/07_timetable_import.md</file>
         <file>docs/08_faq.md</file>
+        <file>docs/09_project.md</file>
+        <file>docs/11_excel.md</file>
+        <file>docs/12_recovery.md</file>
+        <file>docs/13_glossary.md</file>
         <file>docs/en/00_quickstart.md</file>
         <file>docs/en/01_mod_setup.md</file>
         <file>docs/en/02_standardizer.md</file>
@@ -18,6 +22,10 @@
         <file>docs/en/06_platform_scheduler.md</file>
         <file>docs/en/07_timetable_import.md</file>
         <file>docs/en/08_faq.md</file>
+        <file>docs/en/09_project.md</file>
+        <file>docs/en/11_excel.md</file>
+        <file>docs/en/12_recovery.md</file>
+        <file>docs/en/13_glossary.md</file>
         <file>resources/icons/app_icon.png</file>
     </qresource>
 </RCC>

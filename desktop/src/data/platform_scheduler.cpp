@@ -299,16 +299,22 @@ QVector<StationTrackInfo> extractStationTracks(const StationLayout& layout) {
         const bool merged = layout.isMerged();
         QMap<int, RawTrack> byPlatform;
         QMap<QPair<QString, int>, RawTrack> byOwnerPlatform;
-        for (int i = 0; i < layout.edges.size(); ++i) {
-            const auto& e = layout.edges[i];
-            if (!e.isStation || e.platformIdx <= 0) continue;
-            auto& rt = merged
-                ? byOwnerPlatform[qMakePair(e.ownerStationId, e.platformIdx)]
-                : byPlatform[e.platformIdx];
-            rt.platformIdx = e.platformIdx;
-            rt.edgeIds.insert(e.id);
-            rt.nodeIds.insert(e.n0);
-            rt.nodeIds.insert(e.n1);
+        auto addEdgeToTrack = [&](qint64 id, const QString& owner, int number) {
+            auto edge = std::find_if(layout.edges.cbegin(),layout.edges.cend(),
+                [&](const YardEdge& e){return e.id==id;});
+            if (edge==layout.edges.cend()) return;
+            auto& rt = merged ? byOwnerPlatform[qMakePair(owner,number)] : byPlatform[number];
+            rt.platformIdx=number;
+            rt.edgeIds.insert(id); rt.nodeIds.insert(edge->n0); rt.nodeIds.insert(edge->n1);
+        };
+        if (merged && !layout.platformClaims.isEmpty()) {
+            for (const auto& claim : layout.platformClaims)
+                if (claim.platformIdx>0) addEdgeToTrack(claim.edgeId,claim.ownerStationId,claim.platformIdx);
+        } else {
+            for (const auto& e : layout.edges) {
+                if (!e.isStation || e.platformIdx <= 0) continue;
+                addEdgeToTrack(e.id,e.ownerStationId,e.platformIdx);
+            }
         }
 
         const auto appendPlatform = [&](const RawTrack& rt, const QString& ownerId,
@@ -1542,6 +1548,12 @@ bool solveNanjingPlatforms(const StationLayout& layout,
     }
 
     constexpr int kTrackMin = 7;
+    auto samePhysicalTrack = [&](int a,int b) {
+        if (a==b) return true;
+        const int ia=a+kTrackMin-1, ib=b+kTrackMin-1;
+        return ia>=0 && ib>=0 && ia<tracks.size() && ib<tracks.size()
+            && tracks[ia].edgeIds.intersects(tracks[ib].edgeIds);
+    };
     constexpr int kTrackMax = 14;
     constexpr int kTrackCount = kTrackMax - kTrackMin + 1;  // 8 tracks (7..14)
     constexpr int kMaxCand = 6;
@@ -1770,7 +1782,7 @@ bool solveNanjingPlatforms(const StationLayout& layout,
 
         auto findFeasibleRanks = [&](int u, int t, int* outArBest, int* outDrBest) -> bool {
             for (int o = 0; o < n; ++o) {
-                if (assignT[o] == t && sameTrackForb[u][o]) return false;
+                if (samePhysicalTrack(assignT[o],t) && sameTrackForb[u][o]) return false;
             }
             const int ci = corrToIdx((*visits)[u].corridor);
             const int maxArrR = allowDetours ? static_cast<int>(routeTable[ci][1][t].size()) : 1;
@@ -1952,7 +1964,7 @@ bool solveNanjingPlatforms(const StationLayout& layout,
             const int ci = corrToIdx((*visits)[idx].corridor);
             double pen = 0.0;
             for (int o = 0; o < n; ++o) {
-                if (o != idx && bestTrack[o] == t && sameTrackForb[idx][o]) {
+                if (o != idx && samePhysicalTrack(bestTrack[o],t) && sameTrackForb[idx][o]) {
                     pen += 100000.0;
                 }
             }
@@ -2718,6 +2730,8 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
         }
     };
 
+    QHash<QString, QSet<QString>> seenLineSheets;
+
     for (int r = 2;; ++r) {
         const QVariant lineVar = listDoc.read(r, 1);
         if (lineVar.isNull() || lineVar.toString().trimmed().isEmpty()) break;
@@ -2748,100 +2762,115 @@ MultiLineScheduleLoadResult loadScheduleLinesFromImportConfig(
                 continue;
             }
 
-            const QString reqSheet = listDoc.read(r, col + 1).toString().trimmed();
-            QString targetSheet = reqSheet;
+            const QString reqSheetRaw = listDoc.read(r, col + 1).toString().trimmed();
             const QStringList allSheetNames = doc->sheetNames();
-            if (targetSheet.isEmpty()) {
-                if (!allSheetNames.isEmpty()) targetSheet = allSheetNames.first();
-            } else if (!allSheetNames.contains(targetSheet)) {
-                for (const QString& sn : allSheetNames) {
-                    if (sn.trimmed() == targetSheet) {
-                        targetSheet = sn;
-                        break;
-                    }
-                }
-            }
-            if (targetSheet.isEmpty() || !doc->selectSheet(targetSheet)) {
+            if (allSheetNames.isEmpty()) {
                 res.warnings.push_back(
-                    tpft::i18n::tr("线路「%1」工作表「%2」不存在于 %3", "Line “%1”: worksheet “%2” not found in %3").arg(lineName, reqSheet, relFile));
+                    tpft::i18n::tr("线路「%1」指向的工作簿「%2」内无工作表",
+                                   "Workbook “%2” for line “%1” contains no worksheets").arg(lineName, relFile));
                 continue;
             }
 
-            const QXlsx::CellRange dim = doc->dimension();
-            if (!dim.isValid()) continue;
-
-            auto readCachedCell = [&](int rr, int cc) -> QVariant {
-                auto cell = doc->cellAt(rr, cc);
-                return cell ? cell->value() : QVariant();
-            };
-
-            auto validateGroupCol6 = [&](const QVector<RawStopRow>& grp) {
-                if (profilerModel == nullptr) return;
-                const int validationCount = grp.size();
-                for (int i = 0; i < validationCount; ++i) {
-                    const RawStopRow& stopRow = grp[i];
-                    if (i == 0 && stopRow.col6Corridor.isEmpty()) continue;
-                    const QString context = tpft::i18n::tr("工作表「%1」第 %2 行（%3「%4」）",
-                                                          "Worksheet “%1”, row %2 (%3 “%4”): ")
-                                                .arg(targetSheet)
-                                                .arg(stopRow.sourceRow)
-                                                .arg(i == 0 ? tpft::i18n::tr("始发", "departure from") : tpft::i18n::tr("到达", "arrival at"))
-                                                .arg(stopRow.st);
-                    if (stopRow.col6Corridor.isEmpty()) {
-                        corridorValidationErrors.push_back(
-                            context + tpft::i18n::tr("缺少第 6 列全局线路名", "Missing global corridor name in column 6"));
-                    } else if (!validCorridorNames.contains(stopRow.col6Corridor)) {
-                        corridorValidationErrors.push_back(
-                            context + tpft::i18n::tr("第 6 列线路「%1」在「标尺测算」全局线路中不存在",
-                                                     "Corridor “%1” in column 6 is missing from the global corridors in Running Time Profiler")
-                                .arg(stopRow.col6Corridor));
-                    }
+            QHash<QString, QString> trimmedToActual;
+            for (const QString& sn : allSheetNames) {
+                const QString trimmed = sn.trimmed();
+                if (!trimmedToActual.contains(trimmed)) {
+                    trimmedToActual.insert(trimmed, sn);
                 }
-            };
-
-            // Parse one or more stacked timetable blocks in the sheet
-            QVector<RawStopRow> curGroup;
-            int groupIdxInSheet = 0;
-            const int maxRow = std::min(dim.lastRow(), 500);
-            for (int row = dim.firstRow(); row <= maxRow; ++row) {
-                const QString st = readCachedCell(row, 2).toString().trimmed();
-                if (st.isEmpty()) {
-                    if (!curGroup.isEmpty()) {
-                        ++groupIdxInSheet;
-                        const QString baseLbl = reqSheet.isEmpty() ? lineName : reqSheet;
-                        const QString grpLbl = (groupIdxInSheet == 1)
-                            ? baseLbl
-                            : QStringLiteral("%1#%2").arg(baseLbl).arg(groupIdxInSheet);
-                        validateGroupCol6(curGroup);
-                        appendGroupVisits(tmpLine, grpLbl, fullPath, targetSheet, curGroup);
-                        curGroup.clear();
-                    }
-                    continue;
-                }
-                int arr = 0, dep = 0;
-                const bool ha = parseExcelCyclicSec(readCachedCell(row, 3), &arr);
-                const bool hd = parseExcelCyclicSec(readCachedCell(row, 4), &dep);
-                if (!ha && !hd) {
-                    // Header row (e.g., "车站" / "到达" / "出发")
-                    continue;
-                }
-                const QString col6Corridor = readCachedCell(row, 6).toString().trimmed();
-                curGroup.push_back(RawStopRow{st, arr, dep, ha, hd, col6Corridor, row});
-            }
-            if (!curGroup.isEmpty()) {
-                ++groupIdxInSheet;
-                const QString baseLbl = reqSheet.isEmpty() ? lineName : reqSheet;
-                const QString grpLbl = (groupIdxInSheet == 1)
-                    ? baseLbl
-                    : QStringLiteral("%1#%2").arg(baseLbl).arg(groupIdxInSheet);
-                validateGroupCol6(curGroup);
-                appendGroupVisits(tmpLine, grpLbl, fullPath, targetSheet, curGroup);
             }
 
-            if (groupIdxInSheet > 0) {
-                sourceTags.push_back(reqSheet.isEmpty()
-                                         ? relFile
-                                         : QStringLiteral("%1[%2]").arg(relFile, reqSheet));
+            QStringList targetSheets;
+            if (reqSheetRaw.isEmpty()) {
+                // Blank sheet name expands all worksheets in the workbook (aligned with Timetable Import).
+                targetSheets = allSheetNames;
+            } else {
+                // Split space-separated sheet names and tolerate leading/trailing whitespace on both sides.
+                const QStringList requestedTokens = reqSheetRaw.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                for (const QString& rawTok : requestedTokens) {
+                    const QString tok = rawTok.trimmed();
+                    if (trimmedToActual.contains(tok)) {
+                        targetSheets.push_back(trimmedToActual.value(tok));
+                    } else {
+                        res.warnings.push_back(
+                            tpft::i18n::tr("线路「%1」工作表「%2」不存在于 %3",
+                                           "Line “%1”: worksheet “%2” not found in %3").arg(lineName, tok, relFile));
+                    }
+                }
+            }
+
+            for (const QString& targetSheet : targetSheets) {
+                const QString dedupKey = fullPath + QLatin1Char('\x1F') + targetSheet;
+                if (seenLineSheets[lineName].contains(dedupKey)) {
+                    continue;
+                }
+                seenLineSheets[lineName].insert(dedupKey);
+
+                if (!doc->selectSheet(targetSheet)) {
+                    res.warnings.push_back(
+                        tpft::i18n::tr("线路「%1」工作表「%2」不存在于 %3",
+                                       "Line “%1”: worksheet “%2” not found in %3").arg(lineName, targetSheet.trimmed(), relFile));
+                    continue;
+                }
+
+                const QXlsx::CellRange dim = doc->dimension();
+                if (!dim.isValid()) continue;
+
+                auto readCachedCell = [&](int rr, int cc) -> QVariant {
+                    auto cell = doc->cellAt(rr, cc);
+                    return cell ? cell->value() : QVariant();
+                };
+
+                auto validateGroupCol6 = [&](const QVector<RawStopRow>& grp) {
+                    if (profilerModel == nullptr) return;
+                    const int validationCount = grp.size();
+                    for (int i = 0; i < validationCount; ++i) {
+                        const RawStopRow& stopRow = grp[i];
+                        if (i == 0 && stopRow.col6Corridor.isEmpty()) continue;
+                        const QString context = tpft::i18n::tr("工作表「%1」第 %2 行（%3「%4」）",
+                                                              "Worksheet “%1”, row %2 (%3 “%4”): ")
+                                                    .arg(targetSheet)
+                                                    .arg(stopRow.sourceRow)
+                                                    .arg(i == 0 ? tpft::i18n::tr("始发", "departure from") : tpft::i18n::tr("到达", "arrival at"))
+                                                    .arg(stopRow.st);
+                        if (stopRow.col6Corridor.isEmpty()) {
+                            corridorValidationErrors.push_back(
+                                context + tpft::i18n::tr("缺少第 6 列全局线路名", "Missing global corridor name in column 6"));
+                        } else if (!validCorridorNames.contains(stopRow.col6Corridor)) {
+                            corridorValidationErrors.push_back(
+                                context + tpft::i18n::tr("第 6 列线路「%1」在「标尺测算」全局线路中不存在",
+                                                         "Corridor “%1” in column 6 is missing from the global corridors in Running Time Profiler")
+                                    .arg(stopRow.col6Corridor));
+                        }
+                    }
+                };
+
+                // Stop scanning on the first blank cell in Column B (aligned with Timetable Import).
+                QVector<RawStopRow> curGroup;
+                const int maxRow = std::min(dim.lastRow(), 500);
+                for (int row = 1; row <= maxRow; ++row) {
+                    const QString st = readCachedCell(row, 2).toString().trimmed();
+                    if (st.isEmpty()) {
+                        break;
+                    }
+                    int arr = 0, dep = 0;
+                    const bool ha = parseExcelCyclicSec(readCachedCell(row, 3), &arr);
+                    const bool hd = parseExcelCyclicSec(readCachedCell(row, 4), &dep);
+                    if (!ha && !hd) {
+                        // Header row (e.g., "车站" / "到达" / "出发")
+                        continue;
+                    }
+                    const QString col6Corridor = readCachedCell(row, 6).toString().trimmed();
+                    curGroup.push_back(RawStopRow{st, arr, dep, ha, hd, col6Corridor, row});
+                }
+                if (!curGroup.isEmpty()) {
+                    const QString sheetDisplay = targetSheet.trimmed();
+                    const QString grpLbl = sheetDisplay.isEmpty() ? lineName : sheetDisplay;
+                    validateGroupCol6(curGroup);
+                    appendGroupVisits(tmpLine, grpLbl, fullPath, targetSheet, curGroup);
+                    sourceTags.push_back(sheetDisplay.isEmpty()
+                                             ? relFile
+                                             : QStringLiteral("%1[%2]").arg(relFile, sheetDisplay));
+                }
             }
         }
 
@@ -4183,6 +4212,11 @@ static bool solvePlatformsImpl(const StationLayout& layout,
     //    - Every platform/throat compression is explicitly recorded in outStats->compressionNotes.
     const int hardMinHeadway = std::max(0, std::min(headwaySec, 15));
 
+    auto samePhysicalTrack = [&](int a,int b) {
+        if (a==b) return true;
+        if (a<0 || b<0 || a>=allTracks.size() || b>=allTracks.size()) return false;
+        return allTracks[a].edgeIds.intersects(allTracks[b].edgeIds);
+    };
     QVector<QVector<bool>> sameTrackHardForb(n, QVector<bool>(n, false));
     QVector<QVector<int>> sameTrackSoftGap(n, QVector<int>(n, -1));  // >=0 means compressed [hardMinHeadway, headwaySec)
     for (int i = 0; i < n; ++i) {
@@ -4328,7 +4362,7 @@ static bool solvePlatformsImpl(const StationLayout& layout,
             int platHardConf = 0;
             double platSoftPen = 0.0;
             for (int j = 0; j < n; ++j) {
-                if (j == vi || assignTrack[j] != t) continue;
+                if (j == vi || !samePhysicalTrack(assignTrack[j],t)) continue;
                 if (sameTrackHardForb[vi][j]) {
                     ++platHardConf;
                 } else if (sameTrackSoftGap[vi][j] >= 0) {
@@ -4428,7 +4462,7 @@ static bool solvePlatformsImpl(const StationLayout& layout,
                     if (!iNeedsHelp) continue;
 
                     for (int j = 0; j < n; ++j) {
-                        if (j == i || assignTrack[j] < 0 || assignTrack[i] == assignTrack[j]) continue;
+                        if (j == i || assignTrack[j] < 0 || samePhysicalTrack(assignTrack[i],assignTrack[j])) continue;
                         const int ti = assignTrack[i], ari = assignArrR[i], dri = assignDepR[i];
                         const int tj = assignTrack[j], arj = assignArrR[j], drj = assignDepR[j];
                         if (!allowedTracks[i].contains(tj) || !allowedTracks[j].contains(ti)) continue;
@@ -4518,7 +4552,7 @@ static bool solvePlatformsImpl(const StationLayout& layout,
                             int blocker = -1;
                             int blockerCnt = 0;
                             for (int j = 0; j < n; ++j) {
-                                if (j == i || assignTrack[j] != tWant) continue;
+                                if (j == i || !samePhysicalTrack(assignTrack[j],tWant)) continue;
                                 if (sameTrackHardForb[i][j] || sameTrackSoftGap[i][j] >= 0) {
                                     blocker = j;
                                     ++blockerCnt;
@@ -4648,7 +4682,7 @@ static bool solvePlatformsImpl(const StationLayout& layout,
             for (int i = 0; i < n; ++i) {
                 const int t = solution[i];
                 cost += evalChoice(i, t, assignArrR[i], assignDepR[i]);
-                for (int j = 0; j < i; ++j) hard += assignTrack[j] == t && sameTrackHardForb[i][j];
+                for (int j = 0; j < i; ++j) hard += samePhysicalTrack(assignTrack[j],t) && sameTrackHardForb[i][j];
                 for (const auto& lk : solvableLinks[i]) {
                     const int j = lk.otherIdx;
                     if (j >= i) continue;
@@ -4988,7 +5022,7 @@ static bool solvePlatformsImpl(const StationLayout& layout,
         if (depDet) ++detourCnt;
 
         for (int j = i + 1; j < n; ++j) {
-            if (assignTrack[j] != assignTrack[i]) continue;
+            if (!samePhysicalTrack(assignTrack[j],assignTrack[i])) continue;
             if (sameTrackHardForb[i][j]) {
                 ++physConflicts;
                 confNotes.push_back(i18n::tr("%1 与 %2 在 %3 同股道占用重叠或间隔不足 %4s",

@@ -45,6 +45,12 @@ struct YardExit {
     int directionOverride = 0;  // 0=auto, 1=arrival-only, 2=departure-only
 };
 
+struct YardPlatformClaim {
+    qint64 edgeId = 0;
+    int platformIdx = 0;
+    QString ownerStationId;
+};
+
 struct StationLayout {
     QString stationId;
     QString name;
@@ -56,6 +62,7 @@ struct StationLayout {
     QVector<YardNode> nodes;
     QVector<YardEdge> edges;
     QVector<YardExit> exits;
+    QVector<YardPlatformClaim> platformClaims;
     QStringList mergedSourceIds;
     QStringList mergedSourceNames;
 

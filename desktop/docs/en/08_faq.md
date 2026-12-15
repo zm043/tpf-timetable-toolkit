@@ -1,81 +1,142 @@
 # Troubleshooting & FAQ
 
-> **Coming Soon**: Support for **Transport Fever 3** is currently in development.
+This page organizes common questions by symptom and module for quick lookup.
 
-This toolkit follows a **zero silent fallback** policy: missing data, invalid formats, or routing conflicts are always reported explicitly. Below are the most common issues and fixes.
-
----
-
-## 1. Savegame & Companion Mod Sync
-
-### Q1: I finished recording or scanning in-game, but the desktop app doesn't see it {#faq-save-not-updated}
-- **Cause**: *Transport Fever 2* does not update `.sav.lua` on disk while running.
-- **Fix**: Click **Save Game** in-game first, then click **Import / Review Save** or **Refresh** on the desktop cache bar.
-
-### Q2: I imported timetables in the desktop app, but nothing changed in-game {#faq-game-not-reload}
-- **Cause**: The game does not hot-reload `.sav.lua` while running.
-- **Fix**: **Reload the save** in-game. If you added/overwrote lines or changed Column 5 terminals, also open **`Timetable Assistant [Pending:N]` → Line Import** to confirm and apply those line changes.
-
-### Q3: The cache bar shows "Unsynced", but the review dialog shows 0 curves {#faq-unsynced-empty}
-- **Cause**: A recorded train did not complete a full station-to-station leg before stopping recording.
-- **Fix**: Confirm the review dialog to stamp it as synced, or click **Clear Trajectories** on the cache bar.
-
-### Q4: In-game frame rate drops during long play sessions {#faq-game-lag}
-- **Cause**: Large trajectory or yard scan caches left in **in-game memory** are deep-copied between simulation and GUI threads on every tick.
-- **Fix**: Once the desktop cache bar shows green (synced to `.tpft`):
-  - If you plan to reload the save: click **Clear Trajectories** / **Clear Yards** on the desktop cache bar;
-  - If you plan to keep playing without reloading: clear them from the bottom of the in-game **Timetable Assistant** window and save your game.
+- Getting started or choosing a usage mode: [Quick Start](./00_quickstart.md) → [Project & Save Management](./09_project.md).
+- Checking Excel columns & formulas: [Excel Authoring & File Format](./11_excel.md).
+- Reverting mistakes: [Backup & Recovery](./12_recovery.md).
+- Confused by terms like "Game Line" vs. "Global Corridor": [Glossary](./13_glossary.md).
 
 ---
 
-## 2. Ruler & Profiling / `#` Waypoints
+## 1. Installation, Versions & Save Sync
 
-### Q5: Review dialog says "No complete station-to-station run curve detected" {#faq-no-complete-curve}
-- **Cause**: The train did not complete a full run between two rail stations, or station IDs were not refreshed after building new stations.
-- **Fix**: Let the single-train benchmark run across at least two consecutive rail stations before stopping recording and saving.
+### Q1: Does this toolkit support Transport Fever 3? Does it include auto-scheduling or a train diagram editor?
+- **Transport Fever 3**: Support is currently in development. For TPF3 timetable import right now, please temporarily use the standalone [`tpf2_autofill`](https://github.com/zm0423/tpf2_autofill) tool.
+- **Auto-Scheduling / Diagramming**: This toolkit does **not** auto-generate timetables or draw stringline diagrams. Author schedules in external software (the author uses [qETRC](https://github.com/CDK6182CHR/qETRC), and a built-in CSV batch converter is provided).
 
-### Q6: A newly built `#` waypoint doesn't appear on the desktop map {#faq-waypoint-missing}
-- **Check 3 things**:
-  1. The waypoint name starts with ASCII **`#`** (e.g., `#JunctionA`);
-  2. Click **Refresh Station/Line IDs Now** in-game and **Save Game** (no line needs to pass through it);
-  3. Click **Import / Review Save** in **Ruler & Profiling**—if it lies along an existing segment within `|dz| ≤ 5.0 m`, the segment splits losslessly and shows a teal-gray diamond.
+### Q2: Why is the "Timetable Assistant" button missing in-game?
+1. Subscribe to the companion mod on Steam Workshop by searching **`timetable toolkit`** (the GitHub `mod/` folder is backup only — never enable both; the legacy AutoFill Assist mod cannot replace it).
+2. Enable it on your target save and move it to the **very bottom** of the mod load order (below all rolling stock mods).
+3. Reload the save. Running trains on a schedule also requires a compatible timetable mod.
 
-### Q7: Will a `#` waypoint on an elevated viaduct split a ground track directly below it? {#faq-waypoint-elevation}
-- **No**. Splitting, pass detection, and same-name merging all enforce 3D elevation checks (`|dz| ≤ 5.0 m`).
+### Q3: Why can't the desktop app see newly recorded tracks or scanned yards?
+In-game memory and `.sav.lua` on disk are **not** synced in real time. **Save the game** first, then click the import button on the corresponding desktop page (the top **Refresh** button only inspects disk state). Make sure the project points to the exact `.sav.lua` you just saved.
 
-### Q8: Track speed limit didn't decrease after realigning or downgrading a line {#faq-speed-not-dropped}
-- **Cause**: Normal incremental imports merge speed envelopes conservatively.
-- **Fix**: Re-record the affected section and check **Retest Overwrite Mode** in the Benchmark Review dialog before confirming.
+### Q4: Why didn't my imported timetables show up in-game?
+The game does not hot-reload `.sav.lua`. Return to the main menu and **reload the modified save**. If lines or platforms were created/updated, also open **`Timetable Assistant [Pending:N]` → Line Import**, confirm **Import Selected Lines**, and save.
 
----
+### Q5: The game is lagging after recording/scanning — where should I clear cache?
+The game engine **deep-copies all script cache multiple times per second**, so leftover track/yard data slows down FPS. Once the desktop top bar capsules turn green (synced to `.tpft`):
+- **Continuing to play without reloading**: Clear cache **inside the in-game assistant** and save to immediately free in-game memory;
+- **Exiting or reloading the save**: Clear cache from the **desktop top bar**.
 
-## 3. Auto Platform Assignment
+### Q6: Why does the app ask for `.sav.lua` instead of `.sav`?
+`.sav` is the binary save, while `.sav.lua` is its paired system-level script companion file used for mod data and timetables. Select `.sav.lua` only — never edit it manually.
 
-### Q9: Error "Column 6 corridor validation failed / missing corridor" {#faq-col6-missing}
-- **Cause**: Auto Platform Assignment requires every arrival row (Row 2 onward) to specify an existing **Global Corridor** name in Column 6.
-- **Fix**: Verify the corridor exists in **Ruler & Profiling → Global Corridors** and matches Column 6 spelling exactly (or skip Auto Platform Assignment if you don't need it).
-
-### Q10: Error "Cannot find adjacent stations A and B in corridor" or station turns red {#faq-adjacent-not-found}
-- **Checklist**:
-  1. Ensure both stations are imported in **Station Yard Layout** (and co-located passenger/cargo stations are merged);
-  2. If a `#` waypoint sits between them, include it in the corresponding Global Corridor;
-  3. Open the station's **Exit Management** panel and verify the exit toward the neighbor station is enabled and properly named.
-
-### Q11: Curved throat misses mainline, branch triggers false crossing, or custom track rules needed {#faq-curved-throat}
-- **Fix**:
-  1. Click **Review Pending Stations**, double-click the station, and open **Mainline Inspection**:
-     - On **Mainline Detection**, correct misidentified through mainlines or set non-through branch directions to **No Through Mainline**;
-     - On **Pass-Through Settings**, fix through paths (including non-platform `I / II` tracks) via **Station-Wide** or **By Movement** mode;
-  2. For stopping train preferences, add **Station Rules (`⚙`)** or double-click a train's track cell to lock it (`🔒`).
+### Q7: Why won't "Pending Lines" disappear?
+Pending lines await in-game execution through the game's official line API. Reload the save, open **Timetable Assistant → Line Import**, inspect the routes, click **Import Selected Lines**, and save.
 
 ---
 
-## 4. Timetable Import & Batch CSV Export
+## 2. Recording, Rulers, Waypoints & Rolling Stock
 
-### Q12: Error "Platform number must be a positive integer" {#faq-col5-invalid}
-- **Cause**: Column 5 accepts only **positive integers (`1, 2, 3…`)** or blank cells (text like `"P1"`, `0`, decimals, or conflicting numbers for the same stop across sheets are rejected).
-- **Fix**: Use pure positive integers or leave Column 5 blank for default game assignment.
+### Q8: Why does recording fail to start, or review shows 0 complete curves?
+- **Start rejected**: Every recorded line must be a pure rail line with **exactly 1 train** assigned.
+- **0 curves**: Recording was too short (didn't complete a full station-to-station leg) or new station IDs haven't been refreshed yet. Start recording before the train reaches the origin station and run a full round trip.
 
-### Q13: Batch CSV Export flags "Sheet name is not a valid filename" {#faq-csv-invalid-sheet}
-- **Cause**: The sheet name contains invalid filesystem characters (`/ \ : * ? " < > |`), leading/trailing spaces, trailing periods, Windows reserved device names (`CON`, `AUX`, etc.), or collides with another sheet name across workbooks.
-- **Fix**: Rename the flagged Excel sheet(s) and click **Scan Preview** again.
+### Q9: What do red/orange curves mean, and what if a train hit a red signal?
+- **Red**: Wide outbound/return divergence (possible wrong track); **Orange**: Overlapping outbound/return (single-track or shared track).
+- For **dirty runs** (wrong track or signal holds), **cancel the import** and clear the recording cache to discard them — **never hastily click Confirm** (undoing afterward requires History Snapshots or manual segment deletion). Recording in small, frequent batches avoids losing good runs when discarding dirty ones.
+
+### Q10: I downgraded a 160 km/h section to 120 km/h — why didn't the ruler speed drop?
+Normal incremental imports preserve historical higher speed envelopes. Re-record the affected section and check **Re-measure Overwrite Mode** before confirming; delete completely obsolete segments with **Delete Segment**.
+
+### Q11: Why isn't my new `#` waypoint showing up, or why won't far-apart waypoints auto-split?
+1. Name it with a leading ASCII **`#`**, click **Refresh Station/Line IDs Now** in-game, save, and sync on desktop.
+2. 3D elevation checking (`|dz| ≤ 5.0 m`) prevents viaduct waypoints from splitting ground tracks underneath.
+3. **Lossless auto-split** only applies when tracks haven't changed, up/down waypoints are close enough to auto-merge, and only one route passes through. For widely separated waypoints added later that need manual merging, currently you must delete the affected segments, merge via **Manage Waypoints**, and re-record (merge-before-split is planned for a future update).
+
+### Q12: The ruler has data, so why does exporting a timetable still say data is missing?
+Export checks exact directional dynamics, departure/arrival throats, and through-pass records (reverse runs cannot substitute, nor can two unrelated through-runs be stitched at a junction). Record the exact missing direction shown in the error dialog.
+
+### Q13: Why are there still small timing deviations in-game? What about freight trains?
+Throat speed-limit variations across switches, signal placement, and freight train weight variations depending on cargo load can introduce minor deviations — always leave margin in dwell times. The author lacks freight scheduling experience and welcomes feedback from freight players.
+
+### Q14: Door Animation Library didn't capture a vehicle, or I can't tell vehicles apart?
+Capture requires a clean **Station 1 departure → Station 2 stop & door open → door close & departure** without boarding or timetable holds. Use a short 2-station no-demand test line:
+1. Wait until you **at least see the train reverse at Station 2** before selling it;
+2. Collect and rename after every **2–3 vehicles** so messy internal vehicle IDs don't pile up.
+
+### Q15: Power Standardization didn't take effect, or old rulers didn't change?
+1. Ensure you clicked **Write Mod Config** to the active mod folder, placed the companion mod at the **bottom** of the load order, and **reloaded the save** (verify in **Timetable Assistant → Power Standardization**).
+2. **Order matters**: Power Standardization does not recalculate previously recorded rulers — enable and reload *before* recording (or re-record with Overwrite Mode).
+
+---
+
+## 3. Station Yards & Auto Platform Assignment
+
+### Q16: Scanned yards don't appear on desktop, or do I need to rescan after rebuilding?
+- After clicking **Scan All Rail Yards** in-game, wait for completion, **save the game**, and click **Load Station Yards from Save** on desktop.
+- Timetable-only changes don't require rescanning; track/platform/switch rebuilds should be rescanned and imported via **Incremental Sync**.
+
+### Q17: Solver says "Adjacent stations A and B not found on Global Corridor", or a station turns red?
+Check in order:
+1. Both A and B are imported in **Station Yard Layout** (merge co-located passenger/freight hubs if they share throats);
+2. Any `#` waypoint between them is included in the **Global Corridor**;
+3. Target exits aren't disabled or hijacked by a spur in **Exit Management**;
+4. Column 6 (F) in the timetable sheet matches the Global Corridor name verbatim.
+
+### Q18: Does Auto Platform Assignment check mainline rear-end or single-track conflicts?
+**No.** It only solves **station platform allocation and throat routing conflicts**. Check and resolve timetable-level mainline conflicts in your external diagramming tool.
+
+### Q19: Why didn't passing trains use platformless `I / II` mainlines, or curved throats misidentified?
+Open **Mainline Check** inside the station view:
+- Check **No Through Mainline** on Tab 1 for non-through branch directions;
+- Use Tab 2 (**Pass-Through Settings**) to fix station-wide or per-direction through tracks (including platformless `I / II`).
+- Use **Station Rules (`⚙`)** or single-train locks (`🔒`) for stopping trains.
+
+### Q20: Platform write-back failed due to protected sheet, formulas, or merged cells?
+Close Excel, unprotect the sheet, remove formulas/merges on target Column E cells, then reload timetables, re-solve, and write back. Timestamped `.bak` files are created automatically.
+
+---
+
+## 4. Excel, Timetable Import & CSV Conversion
+
+### Q21: Why didn't "Import Stations / Lines" read my bus or truck stations?
+This toolkit is built for rail timetables and **only reads railway stations**, automatically ignoring road, ship, and air stops.
+
+### Q22: Why was Row 1 treated as data, or `05:30` became minute 30 in-game?
+- **Train timetable sheets** start reading directly on **Row 1** (no header row); only `*_list.xlsx` starts on Row 2.
+- Plain text `05:30` is parsed as **5 hours 30 minutes** (minute 30:00 in TPF2); write **`00:05:30`** for 5m 30s.
+- Whether the last row repeats the origin station depends on whether **Ignore Last Row** is enabled.
+
+### Q23: Why did a newly added line have no timetable after Pass 1? Is Column 5 required?
+- **Two-pass rule**: The game cannot write timetables to a line that doesn't exist yet (no engine `lineId`). Run Pass 1 → reload & confirm line creation in-game → **save** → refresh lookup tables & run Pass 2 on desktop → reload save.
+- **Column 5 may stay blank**: Even when adding or overwriting lines, leaving Column 5 empty simply uses the game's default platform assignment. If filled, positive integers only (`1, 2, 3...`).
+
+### Q24: Why does Timetable Import read all runs, while Auto Platform Assignment misses some?
+- When the sheet name is blank in `*_list.xlsx`, Timetable Import expands all sheets while Auto Platform Assignment reads only the first sheet (and requires XLSX with no space-separated multi-sheet cells).
+- **Best practice**: Use XLSX, one run per uniquely named sheet without spaces, and list every `(File, Sheet)` pair explicitly.
+
+### Q25: Which clear mode should I choose? Why did close trips get merged?
+- **Overwrite Only (Default)**: Replaces timetables only for lines in this import (per-line replacement, so include all trips for any updated line).
+- **Clear `_line` then Import**: Clears timetables for all lines listed in `_line.xlsx` first (trim `_line.xlsx` to control scope).
+- **Clear All then Import**: Clears every line's timetable in the save first — review carefully.
+- Trips on the same line differing by **≤ 5 seconds** at every stop trigger an automatic duplicate-merge prompt.
+
+### Q26: CSV Batch Conversion reports invalid filenames or garbled Chinese in Excel?
+- Sheet names cannot contain `/ \ : * ? " < > |`, leading/trailing spaces, trailing dots, Windows reserved names, or cross-workbook duplicates.
+- Check **Write UTF-8 BOM** if double-clicking CSVs directly in Windows Excel shows garbled characters.
+
+---
+
+## 5. Rollback & Recovery
+
+### Q27: How do I undo deleted segments, confirmed dirty data, or a bad save write?
+- **Project (`.tpft`)**: Use **Ruler & Profiling → History Snapshots** (up to 20 rolling snapshots).
+- **Excel**: Restore from the timestamped `.bak` copy next to the workbook.
+- **Game Save (`.sav.lua`)**: If the game wasn't saved again, copy the `.lua.backup` in the Steam save folder back to `<SaveName>.sav.lua`; if new lines were already confirmed and saved in-game, load your full pre-import save backup. See [Backup & Recovery](./12_recovery.md).
+- **Cleared Caches**: Data already synced to `.tpft` (green capsule) is unaffected.
+
+Still stuck? Open an issue on [GitHub Issues](https://github.com/zm043/tpf-timetable-toolkit/issues) with your app version, current page, exact error text, and reproduction steps.

@@ -3,6 +3,9 @@
 #include "ui/theme.h"
 
 #include <QApplication>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QShortcut>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFontDatabase>
@@ -224,10 +227,10 @@ QImage renderWorkflowDiagram(bool english) {
                  QColor(QStringLiteral("#F0F9FF")), QColor(QStringLiteral("#38BDF8")));
 
         drawCard(rSched, QStringLiteral("Stage 3A · Auto Platform (Optional)"),
-                 QStringLiteral("Solve → Playback → Mainline / Rules"),
+                 QStringLiteral("Solve → Review → Write back to Excel E"),
                  QColor(QStringLiteral("#FFFBEB")), QColor(QStringLiteral("#F59E0B")), true);
 
-        drawCard(rImport, QStringLiteral("Stage 3B · Timetable Import / Batch CSV Export"),
+        drawCard(rImport, QStringLiteral("Stage 3B · Timetable Import"),
                  QStringLiteral("Validate & write .sav.lua → Reload save & confirm pending lines"),
                  QColor(QStringLiteral("#ECFDF5")), QColor(QStringLiteral("#10B981")), false, 1.8);
     } else {
@@ -256,10 +259,10 @@ QImage renderWorkflowDiagram(bool english) {
                  QColor(QStringLiteral("#F0F9FF")), QColor(QStringLiteral("#38BDF8")));
 
         drawCard(rSched, QStringLiteral("阶段 3A · 站台分配自动化（可选）"),
-                 QStringLiteral("全图排站台 → 回放 → 正线检查 / 站细"),
+                 QStringLiteral("全图排站台 → 复核 → 回写 Excel 第 5 列"),
                  QColor(QStringLiteral("#FFFBEB")), QColor(QStringLiteral("#F59E0B")), true);
 
-        drawCard(rImport, QStringLiteral("阶段 3B · 时刻表导入 / CSV 批量转换"),
+        drawCard(rImport, QStringLiteral("阶段 3B · 时刻表导入"),
                  QStringLiteral("校验并写入 .sav.lua → 游戏内重读存档并确认导入线路"),
                  QColor(QStringLiteral("#ECFDF5")), QColor(QStringLiteral("#10B981")), false, 1.8);
     }
@@ -596,6 +599,16 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
     m_tocSub->setStyleSheet(QStringLiteral("color: #64748B; padding: 0px 4px 6px 4px;"));
     leftLayout->addWidget(m_tocSub);
 
+    m_searchEdit = new QLineEdit(leftPane);
+    m_searchEdit->setClearButtonEnabled(true);
+    m_searchEdit->setStyleSheet(QStringLiteral("background:white;color:#1F2328;border:1px solid #CBD5E1;border-radius:4px;padding:6px;"));
+    leftLayout->addWidget(m_searchEdit);
+    auto* find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this, [this] {
+        m_searchEdit->setFocus();
+        m_searchEdit->selectAll();
+    });
+
     m_tocList = new QListWidget(leftPane);
     m_tocList->setFrameShape(QFrame::NoFrame);
     m_tocList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -606,6 +619,26 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
         "QListWidget::item:hover { background: #E2E8F0; color: #0F172A; }"
         "QListWidget::item:selected { background: #DBEAFE; color: #1D4ED8; font-weight: 600; }"));
     leftLayout->addWidget(m_tocList, 1);
+    m_tocList->setWordWrap(true);
+    m_results = new QListWidget(leftPane);
+    m_results->setStyleSheet(m_tocList->styleSheet());
+    m_results->setWordWrap(true);
+    m_results->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    leftLayout->addWidget(m_results, 1);
+    connect(m_searchEdit, &QLineEdit::textChanged, this, &HelpDialog::updateSearchResults);
+    connect(m_searchEdit, &QLineEdit::returnPressed, this, [this] {
+        const int count = m_results->count();
+        if (count) m_results->setCurrentRow((m_results->currentRow() + 1) % count);
+    });
+    connect(m_results, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* item) {
+        if (!item || !item->data(Qt::UserRole).isValid()) return;
+        m_tocList->setCurrentRow(item->data(Qt::UserRole).toInt());
+        const auto cursor = m_viewer->document()->find(m_searchEdit->text().trimmed(), item->data(Qt::UserRole + 1).toInt());
+        if (!cursor.isNull()) {
+            m_viewer->setTextCursor(cursor);
+            m_viewer->ensureCursorVisible();
+        }
+    });
 
     // Right document viewer pane
     auto* rightPane = new QWidget(splitter);
@@ -657,15 +690,24 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
             QDesktopServices::openUrl(url);
             return;
         }
+        m_searchEdit->clear();
         const QString target = url.fileName();
         for (int i = 0; i < m_docs.size(); ++i) {
-            if (m_docs[i].resourcePathZh.endsWith(target) ||
-                m_docs[i].resourcePathEn.endsWith(target) ||
-                m_docs[i].id == target) {
+            if (target.isEmpty() ? i == m_currentIndex :
+                (target == m_docs[i].id + QStringLiteral(".md") || m_docs[i].id == target)) {
                 m_tocList->setCurrentRow(i);
+                const int section = m_sections->findData(url.fragment(), Qt::UserRole + 1);
+                jumpTo(section < 0 ? 0 : m_sections->itemData(section).toInt());
                 return;
             }
         }
+    });
+    m_sections = new QComboBox(rightPane);
+    m_sections->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_sections->setStyleSheet(QStringLiteral("QComboBox { color:#334155;padding:5px 12px; } QAbstractItemView { color:#334155; }"));
+    rightLayout->addWidget(m_sections);
+    connect(m_sections, &QComboBox::activated, this, [this](int row) {
+        jumpTo(m_sections->itemData(row).toInt());
     });
     rightLayout->addWidget(m_viewer, 1);
 
@@ -730,20 +772,31 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
 }
 
 void HelpDialog::populateDocs() {
-    m_docs = {
-        {QStringLiteral("00_quickstart"),         QStringLiteral("1. 快速上手与整体工作流"), QStringLiteral("1. Quick Start & Workflow"),    QStringLiteral(":/docs/00_quickstart.md"),         QStringLiteral(":/docs/en/00_quickstart.md")},
-        {QStringLiteral("01_mod_setup"),          QStringLiteral("2. 游戏内配套 Mod 指南"),  QStringLiteral("2. In-Game Companion Mod"),     QStringLiteral(":/docs/01_mod_setup.md"),          QStringLiteral(":/docs/en/01_mod_setup.md")},
-        {QStringLiteral("02_standardizer"),       QStringLiteral("3. 动力标准化 (Mod)"),     QStringLiteral("3. Power Standardization"),     QStringLiteral(":/docs/02_standardizer.md"),       QStringLiteral(":/docs/en/02_standardizer.md")},
-        {QStringLiteral("03_door_anim"),          QStringLiteral("4. 开关门动画库"),         QStringLiteral("4. Door Animation Library"),    QStringLiteral(":/docs/03_door_anim.md"),          QStringLiteral(":/docs/en/03_door_anim.md")},
-        {QStringLiteral("04_profiler"),           QStringLiteral("5. 标尺测算与全局线路"),   QStringLiteral("5. Ruler & Profiling"),         QStringLiteral(":/docs/04_profiler.md"),           QStringLiteral(":/docs/en/04_profiler.md")},
-        {QStringLiteral("05_station_layout"),     QStringLiteral("6. 站场结构"),             QStringLiteral("6. Station Yard Layout"),       QStringLiteral(":/docs/05_station_layout.md"),     QStringLiteral(":/docs/en/05_station_layout.md")},
-        {QStringLiteral("06_platform_scheduler"), QStringLiteral("7. 站台分配自动化"),       QStringLiteral("7. Auto Platform Assignment"),  QStringLiteral(":/docs/06_platform_scheduler.md"), QStringLiteral(":/docs/en/06_platform_scheduler.md")},
-        {QStringLiteral("07_timetable_import"),   QStringLiteral("8. 时刻表导入与 CSV 转换"), QStringLiteral("8. Timetable Import & CSV"),    QStringLiteral(":/docs/07_timetable_import.md"),   QStringLiteral(":/docs/en/07_timetable_import.md")},
-        {QStringLiteral("08_faq"),                QStringLiteral("9. 常见报错与排查 (FAQ)"), QStringLiteral("9. Troubleshooting & FAQ"),     QStringLiteral(":/docs/08_faq.md"),                QStringLiteral(":/docs/en/08_faq.md")},
+    const auto add = [this](const QString& id, const QString& zh, const QString& en) {
+        const auto prefix = QString::number(m_docs.size() + 1) + QStringLiteral(". ");
+        m_docs.append(HelpDocEntry{id, prefix + zh, prefix + en,
+            QStringLiteral(":/docs/%1.md").arg(id), QStringLiteral(":/docs/en/%1.md").arg(id)});
     };
+    add("00_quickstart", "快速上手", "Quick Start");
+    add("09_project", "项目与存档管理", "Project & Save");
+    add("01_mod_setup", "游戏内配套 Mod", "Companion Mod");
+    add("11_excel", "Excel 编图与规范", "Excel Format");
+    add("02_standardizer", "动力标准化", "Power Standardization");
+    add("03_door_anim", "开关门动画库", "Door Animations");
+    add("04_profiler", "标尺测算与全局线路", "Ruler & Profiling");
+    add("05_station_layout", "站场结构", "Station Yard Layout");
+    add("06_platform_scheduler", "站台分配自动化", "Auto Platform Assignment");
+    add("07_timetable_import", "时刻表导入与 CSV", "Timetable Import & CSV");
+    add("12_recovery", "数据备份与恢复", "Backup & Recovery");
+    add("08_faq", "常见问题与排查", "Troubleshooting & FAQ");
+    add("13_glossary", "术语速查", "Glossary");
 }
 
 void HelpDialog::refreshLanguageUi() {
+    m_searchTexts.clear();
+    m_searchEdit->setPlaceholderText(m_english ? QStringLiteral("Search manual") : QStringLiteral("搜索整本手册"));
+    m_searchEdit->clear();
+    m_results->hide();
     setWindowTitle(m_english
                        ? QStringLiteral("User Manual - TPF Timetable Toolkit")
                        : QStringLiteral("使用手册 - 狂热运输时刻表工具箱"));
@@ -767,6 +820,7 @@ void HelpDialog::refreshLanguageUi() {
 }
 
 void HelpDialog::openSection(const QString& docId) {
+    m_searchEdit->clear();
     int targetIdx = 0;
     for (int i = 0; i < m_docs.size(); ++i) {
         if (m_docs[i].id == docId) {
@@ -775,6 +829,7 @@ void HelpDialog::openSection(const QString& docId) {
         }
     }
     m_tocList->setCurrentRow(targetIdx);
+    jumpTo(0);
     show();
     if (isMinimized()) {
         showNormal();
@@ -800,6 +855,49 @@ QString HelpDialog::preprocessMarkdown(const QString& rawMarkdown, bool english)
     text.replace(anchorRe, QString());
 
     return text;
+}
+
+void HelpDialog::jumpTo(int position) {
+    QTextCursor cursor(m_viewer->document());
+    cursor.setPosition(position);
+    m_viewer->setTextCursor(cursor);
+    m_viewer->verticalScrollBar()->setValue(m_viewer->verticalScrollBar()->value() + m_viewer->cursorRect().top() - 12);
+}
+
+void HelpDialog::updateSearchResults(const QString& query) {
+    const QString term = query.trimmed();
+    m_tocList->setVisible(term.isEmpty());
+    m_results->setVisible(!term.isEmpty());
+    m_results->clear();
+    if (term.isEmpty()) return;
+    // Use the same HTML conversion as the viewer so hidden markup is not searchable.
+    if (m_searchTexts.isEmpty()) {
+        for (const auto& doc : m_docs) {
+            QFile file(m_english ? doc.resourcePathEn : doc.resourcePathZh);
+            QTextDocument text;
+            if (file.open(QIODevice::ReadOnly)) {
+                const auto md = preprocessMarkdown(QString::fromUtf8(file.readAll()), m_english);
+                text.setHtml(convertMarkdownWithCalloutCards(md, m_english));
+                addHeadingRules(&text, m_bodyFontPx);
+            }
+            m_searchTexts.append(text.toPlainText());
+        }
+    }
+    for (int i = 0; i < m_docs.size(); ++i) {
+        const auto& text = m_searchTexts[i];
+        const auto title = m_english ? m_docs[i].titleEn : m_docs[i].titleZh;
+        for (int pos = text.indexOf(term, 0, Qt::CaseInsensitive); pos >= 0;
+             pos = text.indexOf(term, pos + term.size(), Qt::CaseInsensitive)) {
+            const auto snippet = text.mid(qMax(0, pos - 14), term.size() + 35).simplified();
+            auto* item = new QListWidgetItem(title + "\n" + snippet, m_results);
+            item->setData(Qt::UserRole, i);
+            item->setData(Qt::UserRole + 1, pos);
+        }
+    }
+    if (!m_results->count()) {
+        auto* empty = new QListWidgetItem(m_english ? "No matches" : "无匹配结果", m_results);
+        empty->setFlags(Qt::NoItemFlags);
+    }
 }
 
 void HelpDialog::applyGitHubStyle(int bodyPx) {
@@ -911,6 +1009,15 @@ void HelpDialog::loadDocByIndex(int index) {
     const QString html = convertMarkdownWithCalloutCards(preprocessMarkdown(raw, m_english), m_english);
     m_viewer->setHtml(html);
     applyGitHubStyle(m_bodyFontPx);
+    m_sections->clear();
+    static const QRegularExpression heading(QStringLiteral("(?m)^#{1,3} [^\\n]*?(?:\\{#([^}]+)\\})?\\s*$"));
+    auto headings = heading.globalMatch(raw);
+    for (auto b = m_viewer->document()->begin(); b.isValid(); b = b.next()) {
+        const int level = b.blockFormat().headingLevel();
+        if (!level || level > 3) continue;
+        m_sections->addItem(QString((level - 1) * 2, ' ') + b.text(), b.position());
+        if (headings.hasNext()) m_sections->setItemData(m_sections->count() - 1, headings.next().captured(1), Qt::UserRole + 1);
+    }
     m_viewer->verticalScrollBar()->setValue(0);
 }
 

@@ -34,6 +34,7 @@ public:
 
 signals:
     void saveCacheStatusChanged();
+    void stationRelationsChanged();
 
 protected:
     void showEvent(QShowEvent* event) override;
