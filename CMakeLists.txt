@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(tpf_timetable_toolkit VERSION 1.0.1 LANGUAGES CXX)
+project(tpf_timetable_toolkit VERSION 1.1.0 LANGUAGES CXX)
 
 option(TPFT_BUILD_TESTS "Build focused data-layer tests" OFF)
 

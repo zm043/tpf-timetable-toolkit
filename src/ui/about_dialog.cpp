@@ -248,7 +248,7 @@ void showAboutDialog(QWidget* parent) {
     titleCol->addWidget(appTitle);
 
     const QString version = QCoreApplication::applicationVersion().isEmpty()
-                                ? QStringLiteral("1.0.1")
+                                ? QStringLiteral("1.1.0")
                                 : QCoreApplication::applicationVersion();
     auto* versionLabel = new QLabel(QStringLiteral("Version %1").arg(version), &dlg);
     versionLabel->setFont(theme::font(theme::TextRole::Caption));
