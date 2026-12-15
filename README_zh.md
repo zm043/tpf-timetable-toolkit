@@ -19,16 +19,17 @@
 
 ```text
 tpf-timetable-toolkit/
-├── desktop/                       # 跨平台 Qt 6 (C++17) 桌面端源码
-│   ├── CMakeLists.txt
-│   ├── tpf_timetable_toolkit.pro
-│   ├── docs/                      # 内置中英文使用手册
-│   ├── resources/                 # 应用图标与资源文件
-│   ├── scripts/                   # Windows 发布打包脚本 (pack_release.ps1)
-│   ├── src/                       # 核心算法与 UI 源码
-│   └── third_party/QXlsx/         # 内置 QXlsx 库 (MIT)
-└── mod/
-    └── tpf2_timetable_toolkit_1/  # 《狂热运输 2》游戏内配套 Mod
+├── CMakeLists.txt
+├── tpf_timetable_toolkit.pro
+├── docs/                          # 内置中英文使用手册
+├── examples/                      # 示例时刻表 Excel 文件
+├── mod/
+│   └── tpf2_timetable_toolkit_1/  # 《狂热运输 2》游戏内配套 Mod
+├── resources/                     # 应用图标与资源文件
+├── scripts/                       # Windows 发布打包脚本 (pack_release.ps1)
+├── src/                           # 跨平台 Qt 6 (C++17) 核心算法与 UI 源码
+├── tests/                         # 单元测试
+└── third_party/QXlsx/             # 内置 QXlsx 库 (MIT)
 ```
 
 ## 快速开始
@@ -36,15 +37,15 @@ tpf-timetable-toolkit/
 1. **下载桌面端**：前往 [Releases](https://github.com/zm043/tpf-timetable-toolkit/releases) 下载最新版本压缩包，解压即可运行。
 2. **安装配套 Mod（推荐创意工坊）**：在 Steam 创意工坊搜索 **`timetable toolkit`**，订阅并启用「狂热运输时刻表工具箱配套 Mod」。GitHub 仓库中的 `mod/` 目录仅作为备份和开发参考，不是首选安装来源。将 Mod 放入目标存档的 Mod 列表后，移动到**最底部**加载。
 3. **新建项目**：打开 `tpf_timetable_toolkit`，新建 `.tpft` 项目并关联目标存档的 `.sav.lua`，随时按 **`F1`** 打开内置使用手册查看详细操作流程。
-   - 也可以直接在线浏览中文文档：[`desktop/docs/00_quickstart.md`](./desktop/docs/00_quickstart.md)。
+   - 也可以直接在线浏览中文文档：[`docs/00_quickstart.md`](./docs/00_quickstart.md)。
 
 ### 按目标选择文档
 
-- 第一次使用：阅读[快速上手与整体工作流](./desktop/docs/00_quickstart.md)和[项目与存档管理](./desktop/docs/09_project.md)。
-- 已经有 Excel 时刻表：直接阅读[Excel 编图与文件规范](./desktop/docs/11_excel.md)，再看[时刻表导入](./desktop/docs/07_timetable_import.md)。
-- 要自动排站台：按[快速上手](./desktop/docs/00_quickstart.md)完成标尺、全局线路和站场结构，再看[站台分配自动化](./desktop/docs/06_platform_scheduler.md)。
-- 遇到错误：先看[常见问题与排查](./desktop/docs/08_faq.md)。
-- 担心误改文件：先看[数据备份与恢复](./desktop/docs/12_recovery.md)。
+- 第一次使用：阅读[快速上手与整体工作流](./docs/00_quickstart.md)和[项目与存档管理](./docs/09_project.md)。
+- 已经有 Excel 时刻表：直接阅读[Excel 编图与文件规范](./docs/11_excel.md)，再看[时刻表导入](./docs/07_timetable_import.md)。
+- 要自动排站台：按[快速上手](./docs/00_quickstart.md)完成标尺、全局线路和站场结构，再看[站台分配自动化](./docs/06_platform_scheduler.md)。
+- 遇到错误：先看[常见问题与排查](./docs/08_faq.md)。
+- 担心误改文件：先看[数据备份与恢复](./docs/12_recovery.md)。
 
 给游戏线路写入时刻还需启用兼容的时刻表 Mod。试填可下载[列表](./examples/Demo.sav_list.xlsx)和[两班车次表](./examples/R1.xlsx)。
 
@@ -52,13 +53,12 @@ tpf-timetable-toolkit/
 
 ### 环境要求
 - 支持 C++17 的编译器（Windows 下为 MSVC 2022+，macOS 下为 Clang）
-- CMake 3.16+ 与 Ninja（或使用 Qt Creator 打开 `desktop/tpf_timetable_toolkit.pro`）
+- CMake 3.16+ 与 Ninja（或使用 Qt Creator 打开 `tpf_timetable_toolkit.pro`）
 - Qt 6（Core、Gui、Network、Widgets、Xml、GuiPrivate；Windows 另需 OpenGLWidgets）
 
 ### 编译命令（CMake）
 
 ```bash
-cd desktop
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```

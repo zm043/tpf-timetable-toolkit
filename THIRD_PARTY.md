@@ -9,4 +9,4 @@
 - **Purpose**: Reading and writing Excel (`.xlsx`) files
 - **Source**: https://github.com/QtExcel/QXlsx
 - **License**: MIT License
-- **Location**: `desktop/third_party/QXlsx/`
+- **Location**: `third_party/QXlsx/`

@@ -1,7 +1,6 @@
 # Build artifacts
 build/
-desktop/build/
-desktop/release_out/
+release_out/
 *.o
 *.obj
 *.pdb
