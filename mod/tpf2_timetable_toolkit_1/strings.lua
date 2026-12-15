@@ -2,7 +2,7 @@ function data()
     return {
         en = {
             ["mod_name"] = "TPF Timetable Toolkit Companion",
-            ["mod_desc"] = "Companion mod for TPF Timetable Toolkit (external desktop app required). Support for Transport Fever 3 is currently in development. Please download the desktop app first and refer to its built-in User Manual for detailed instructions. Integrates single-train trajectory profiler, station yard scanner, passenger rail power standardization (all switches off by default), and rail ID exporter with in-game line & platform importer. Place at the bottom of your mod load order.",
+            ["mod_desc"] = "Companion mod for TPF Timetable Toolkit (external desktop app required; Transport Fever 3 support is currently in development).\n\nBridges your savegame with the desktop app to measure actual route run times, scan station track layouts for conflict-free platform assignment, export rail station/line IDs, create or update lines and platforms in-game, and optionally standardize passenger train power (all switches off by default). Also integrates all previous Timetable AutoFill features.\n\nPlace this mod at the bottom of your savegame's mod load order.\nPlease download the desktop app first and refer to its built-in User Manual for detailed instructions.\n\nDownload: https://github.com/zm043/tpf-timetable-toolkit\nSee \"About\" in the desktop app for contact, bug reports, or suggestions.",
             ["tpft_bar_btn_idle"] = "Timetable Assistant",
             ["tpft_bar_btn_rec"] = "Timetable Assistant [Recording]",
             ["tpft_bar_btn_pending_fmt"] = "Timetable Assistant [Pending: %d]",
@@ -151,7 +151,7 @@ function data()
         },
         zh_CN = {
             ["mod_name"] = "狂热运输时刻表工具箱配套 Mod",
-            ["mod_desc"] = "狂热运输时刻表工具箱（TPF Timetable Toolkit）游戏内配套 Mod，需搭配外部桌面端软件使用（《狂热运输 3》适配版本正在制作中）。请先下载并安装桌面端软件，详细教程与功能说明请查看桌面端内置「使用手册」。集成标杆车轨迹录制、站场结构扫描、客运列车动力标准化（默认全部关闭）与游戏内线路/站台导入。请将本 Mod 放在存档加载顺序最底部。",
+            ["mod_desc"] = "狂热运输时刻表工具箱（TPF Timetable Toolkit）游戏内配套 Mod，需搭配外部桌面端软件使用（《狂热运输 3》适配版本正在制作中）。\n\n主要用于与桌面端联动：实测线路区间运行时间、采集站场道岔结构以自动分配无冲突站台、在游戏内批量创建线路与设置站台，并可选统一客运列车动力参数（默认全部关闭，不影响原版数值），同时完整集成了原「时刻表自动录入」功能。\n\n请将本 Mod 放在存档加载顺序最底部。\n请先下载并安装桌面端软件，详细教程与功能说明请查看桌面端内置「使用手册」。\n\n教程与动态：https://space.bilibili.com/352468871\n桌面端下载：https://github.com/zm043/tpf-timetable-toolkit",
             ["tpft_bar_btn_idle"] = "时刻表助手",
             ["tpft_bar_btn_rec"] = "时刻表助手 [录制中]",
             ["tpft_bar_btn_pending_fmt"] = "时刻表助手 [待导线:%d]",
