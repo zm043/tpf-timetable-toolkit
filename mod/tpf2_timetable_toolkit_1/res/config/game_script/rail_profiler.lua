@@ -306,6 +306,7 @@ local Profiler = {
     guiSelectedLines = {},
     guiRecordingLines = {},
     guiRadiusM = 600,
+    guiRadiusSelectedByUser = false,
     guiRadiusLabel = nil,
     guiRadiusToggles = {},
 
@@ -2583,6 +2584,7 @@ local function buildProfilerTabPage()
         local btn, lbl = makeBtn(
             isInit and ("● " .. tostring(r) .. "m") or (tostring(r) .. "m"),
             function()
+                Profiler.guiRadiusSelectedByUser = true
                 syncRadiusToggleUI(capturedR)
                 setStatus(string.format(L("tpft_s004"), capturedR))
             end,
@@ -3700,7 +3702,8 @@ function data()
 
                 if type(loadedState.stationStructures) == "table" then
                     Profiler.savedData.stationStructures = loadedState.stationStructures
-                    if type(loadedState.stationStructures.throatRadiusM) == "number" then
+                    -- GUI load runs between clicks. The last scan only supplies the initial selection.
+                    if not Profiler.guiRadiusSelectedByUser and type(loadedState.stationStructures.throatRadiusM) == "number" then
                         Profiler.guiRadiusM = loadedState.stationStructures.throatRadiusM
                     end
                 end
